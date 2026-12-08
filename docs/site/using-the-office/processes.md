@@ -16,7 +16,19 @@ The tab draws the toolkit's process map: `design/process-model.json` (or `analys
 - **Wireframes** are matched to pages by the toolkit's own rule: a wireframe's `data-mx-page`, else its file name, with `PAGE-MAP.tsv` beside the wireframes for the rest.
 - **Open questions and assumptions** pinned to a step show as a purple **?** on it, as on the process map.
 
-No model yet: the tab says so and what writes one. Parts of the model it can't use are listed under the title.
+Parts of the model the tab can't use are listed under the title.
+
+## Derived from the app
+
+A project with no process map (an app built solo, or an existing app) still gets the tab, **derived from the app's navigation**, marked as such:
+
+- one process per top-level menu item, and one for the home pages (each role's own home page and the default);
+- each is the screens the menu item opens and the screens those lead to, a few deep. A microflow or nanoflow is drawn between two screens only where it opens the next one (itself or through the sub-microflows it calls); the other microflows a screen calls are listed in its panel. A busy screen draws six and says how many more it leads to;
+- **Show the app as** lists the user roles that may open each process's first screen; each screen shows its wireframe when one matches.
+
+It shows what each role **can do** in the app, not the business process: there are no decisions and no handoffs between roles, so nothing is marked built or planned. **Ask the Chief Analyst to draw the process map** puts that ask in the team-lead panel (in Expert mode it is copied for your own Claude Code session); once `design/process-model.json` is on main, the tab shows the map instead.
+
+With neither a process map nor a readable app model, the tab says so and what writes a map.
 
 ## Using it
 

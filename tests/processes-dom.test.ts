@@ -59,6 +59,37 @@ const VIEW: ProcessesView = {
   built: { ok: true },
   problems: [],
 };
+const DERIVED: ProcessesView = {
+  commit: 'abcdef1234567890abcdef1234567890abcdef12',
+  where: 'main',
+  derived: true,
+  lanes: [
+    { id: 'screens', label: 'Screens', kind: 'role' },
+    { id: 'logic', label: 'App logic', kind: 'system' },
+  ],
+  processes: [
+    {
+      id: 'nav1',
+      title: 'Visits',
+      roles: ['Host'],
+      steps: [
+        step('nav1.1', 'screens', 'task', { title: 'Visits', page: 'Visits.Visit_Overview', wireframe: 'design/wireframes/visit-list.html', actions: ['Visits.DS_Visits'], next: [{ to: 'nav1.2' }], built: { state: 'built', notes: [], page: 'Visits.Visit_Overview' } }),
+        step('nav1.2', 'logic', 'system', { title: 'ACT_Visit_New', actions: ['Visits.ACT_Visit_New'], next: [{ to: 'nav1.3' }], built: { state: 'built', notes: [] } }),
+        step('nav1.3', 'screens', 'task', { title: 'Edit visit', page: 'Visits.Visit_Edit', built: { state: 'built', notes: [], page: 'Visits.Visit_Edit' } }),
+      ],
+    },
+    { id: 'nav2', title: 'Badges', roles: ['Reception'], steps: [step('nav2.1', 'screens', 'task', { title: 'Desk', page: 'Visits.Desk_Home', built: { state: 'built', notes: [], page: 'Visits.Desk_Home' } })] },
+  ],
+  standalone: [],
+  pins: [],
+  roles: [
+    { role: 'Host', unplaced: ['Visits.Host_Settings'] },
+    { role: 'Reception', unplaced: [] },
+    { role: 'Auditor', unplaced: [] },
+  ],
+  built: { ok: true },
+  problems: [],
+};
 const EMPTY: ProcessesView = { where: 'main', lanes: [], processes: [], standalone: [], pins: [], roles: [], built: { ok: false, why: 'No process model' }, problems: [] };
 
 test('the tab is registered between the Design gallery and Standup, nothing of it in lite.ts', () => {
@@ -106,7 +137,7 @@ test('in a browser: roles, processes, swimlanes on wireframes, the step, Built o
     await page.waitForSelector('.pcs-proc');
     const head = await T<string>(`document.querySelector('.pcs-head').innerText`);
     assert.match(head, /Read from design\/process-model\.json on main @ abcdef1\. Built is read from the app’s model at the same commit\./);
-    assert.deepEqual(await T<string[]>(`[...document.querySelectorAll('.pcs-role')].map((b) => b.innerText.replace(/\\s+/g, ' ').trim())`), ['H Host 1 processes', 'R Reception 2 processes', 'E Everyone 2 processes']);
+    assert.deepEqual(await T<string[]>(`[...document.querySelectorAll('.pcs-role')].map((b) => b.innerText.replace(/\\s+/g, ' ').trim())`), ['H Host 1 process', 'R Reception 2 processes', 'E Everyone 2 processes']);
     // Host: one process, 2 of 2 steps built, a page not on any step.
     const list = await T<string>(`document.querySelector('.pcs-list').innerText`);
     assert.match(list, /Host’s processes\s+Register a visit\s+3\/3 steps built\s+1 differs\s+2 \?/i);
@@ -150,6 +181,24 @@ test('in a browser: roles, processes, swimlanes on wireframes, the step, Built o
     await T(`T.refresh()`);
     await page.waitForSelector('.pcs-empty');
     assert.match(await T<string>(`document.querySelector('.pcs-empty').innerText`), /This project has no process map yet\.[\s\S]*design\/process-model\.json/);
+    // No map, but the app's navigation: derived, said so with its limit, the user roles as chips, no built marks.
+    view = DERIVED;
+    await T(`T.refresh()`);
+    await page.waitForSelector('.pcs-derived');
+    const dhead = await T<string>(`document.querySelector('.pcs-head').innerText`);
+    assert.match(dhead, /Derived from the app\s+From the app’s navigation on main @ abcdef1/);
+    assert.match(dhead, /not the business process: decisions and handoffs between roles are missing/);
+    assert.equal(await T<number>(`document.querySelectorAll('.pcs-head .pcs-seg').length`), 0, 'no built filter');
+    assert.deepEqual(await T<string[]>(`[...document.querySelectorAll('.pcs-role')].map((b) => b.innerText.replace(/\\s+/g, ' ').trim())`), ['H Host 1 process', 'R Reception 1 process', 'E Everyone 2 processes'], 'a role in no process gets no chip');
+    await page.click('.pcs-role >> text=Host');
+    assert.match(await T<string>(`document.querySelector('.pcs-list').innerText`), /Host’s processes\s+Visits\s+2 screens/i);
+    assert.equal(await T<number>(`document.querySelectorAll('.pcs-canvas .pcs-st').length`), 0, 'no built marks');
+    assert.match(await T<string>(`document.querySelector('.pcs-legend').innerText`), /Who can open it: Host/);
+    assert.match(await T<string>(`document.querySelector('.pcs-detail').innerText`), /Process roles\s+Host/);
+    if (shots) (await page.waitForTimeout(600), await page.screenshot({ path: path.join(shots, 'processes-derived.png') }));
+    // No team-lead panel on this page: the ask is copied (or shown) instead.
+    await page.click('.pcs-head .btn.primary');
+    await page.waitForFunction(`document.getElementById('toasts').innerText.length > 0`);
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

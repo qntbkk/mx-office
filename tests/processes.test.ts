@@ -3,16 +3,17 @@
 // page → wireframe rule (data-mx-page, PAGE-MAP.tsv, file stem, short names), the rows a process is laid out in,
 // the built overlay (built, planned, differs: a missing page or microflow, a role that can't open or run it,
 // wildcard microflow names, lanes matched to user roles, pages a role reaches on no step, add-ons left out), and
-// the Design gallery's wireframe cards, and the app's facts read from a made-up MPR v2 project in git. A neutral example app; no mxcli, no network.
+// the Design gallery's wireframe cards, processes derived from the app's navigation when there is no map, and the app's facts read from a made-up MPR v2 project in git. A neutral example app; no mxcli, no network.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { builtCounts, byModule, parseProcessModel, processesOfLane, rowsOf, wireframeCounts, wireframeIndex, wireframesDirOf } from '../src/shared/processes.js';
+import { builtCounts, byModule, derivedRoles, parseProcessModel, processesOfLane, rowsOf, wireframeCounts, wireframeIndex, wireframesDirOf } from '../src/shared/processes.js';
 import { overlay, patternOf, wireframeCards, type AppFacts } from '../src/server/processes/built.js';
-import { appFactsOf } from '../src/server/processes/index.js';
+import { appFactsOf, navigationOf } from '../src/server/processes/index.js';
+import { deriveProcesses, type DeriveInput } from '../src/server/processes/derive.js';
 import { ModelUnits } from '../src/server/model/units.js';
 import { stopExecWorker } from '../src/server/offloop/exec.js';
 import { removeDir } from './support/cleanup.js';
@@ -231,4 +232,147 @@ test('the app’s facts from its units in git: pages and flows with their roles,
   assert.deepEqual(f.flows.get('Visits.ACT_Visit_Save'), ['Visits.Host']);
   assert.deepEqual(f.flows.get('Visits.ACT_Other'), [], 'a flow no step names is known but its roles aren’t read');
   assert.deepEqual([...f.userRoles], [['Host', ['Visits.Host']]]);
+});
+
+// ---- Derived from the app (no process map) ----
+
+const DERIVE_APP = (): AppFacts => ({
+  pages: new Map([
+    ['Visits.Home', ['Visits.Host', 'Visits.Desk']],
+    ['Visits.Desk_Home', ['Visits.Desk']],
+    ['Visits.Visit_Overview', ['Visits.Host']],
+    ['Visits.Visit_Edit', ['Visits.Host']],
+    ['Visits.Visit_Done', ['Visits.Host']],
+    ['Visits.Badge_Print', ['Visits.Desk']],
+    ['Mailer.Mail_Log', ['Mailer.User']],
+  ]),
+  flows: new Map([
+    ['Visits.DS_Visits', []],
+    ['Visits.ACT_Visit_Save', []],
+    ['Visits.SUB_Visit_Finish', []],
+    ['Visits.ACT_Badge', []],
+    ['Mailer.ACT_Open_Log', []],
+  ]),
+  userRoles: new Map([
+    ['Host', ['Visits.Host']],
+    ['Reception', ['Visits.Desk']],
+  ]),
+  addons: new Set(['Mailer']),
+});
+const REFS: Record<string, string[]> = {
+  'Visits.Home': ['Visits.Visit_Overview'],
+  // The overview: a data source (leads nowhere), a page it opens straight, a Marketplace flow.
+  'Visits.Visit_Overview': ['Visits.DS_Visits', 'Visits.Visit_Edit', 'Mailer.ACT_Open_Log'],
+  // Save leads to the done page through a sub-microflow.
+  'Visits.Visit_Edit': ['Visits.ACT_Visit_Save', 'Visits.Visit_Overview'],
+  'Visits.ACT_Visit_Save': ['Visits.SUB_Visit_Finish'],
+  'Visits.SUB_Visit_Finish': ['Visits.Visit_Done'],
+  'Visits.Desk_Home': ['Visits.ACT_Badge'],
+  'Visits.ACT_Badge': ['Visits.Badge_Print'],
+  'Mailer.ACT_Open_Log': ['Mailer.Mail_Log'],
+};
+const deriveInput = (over: Partial<DeriveInput> = {}): DeriveInput => ({
+  menus: [
+    { caption: 'Visits', targets: ['Visits.Visit_Overview'], children: [] },
+    { caption: 'Desk', targets: [], children: [{ caption: 'Badges', targets: ['Visits.Desk_Home'], children: [] }] },
+    { caption: 'Visits again', targets: ['Visits.Visit_Overview'], children: [] },
+    { caption: 'Nothing', targets: [], children: [] },
+  ],
+  homes: [{ target: 'Visits.Home' }, { role: 'Reception', target: 'Visits.Desk_Home' }],
+  titleOf: async (qn) => (qn === 'Visits.Visit_Edit' ? 'Edit visit' : undefined),
+  app: DERIVE_APP(),
+  refs: async (qn) => REFS[qn] ?? [],
+  ...over,
+});
+
+test('derived: one process per menu item and the home pages, screens first, a flow only where it opens the next screen', async () => {
+  const d = await deriveProcesses(deriveInput());
+  assert.deepEqual(d.lanes.map((l) => l.id), ['screens', 'logic']);
+  assert.deepEqual(d.processes.map((p) => p.title), ['Home', 'Visits', 'Desk'], 'a repeat and an empty item are left out; a parent with no action takes its children');
+  const visits = d.processes[1];
+  const by = Object.fromEntries(visits.steps.map((s) => [s.page ?? s.actions[0], s]));
+  assert.deepEqual(Object.keys(by).sort(), ['Visits.ACT_Visit_Save', 'Visits.Visit_Done', 'Visits.Visit_Edit', 'Visits.Visit_Overview']);
+  assert.equal(by['Visits.Visit_Edit'].title, 'Edit visit', 'the page title');
+  assert.equal(by['Visits.Visit_Overview'].title, 'Visit_Overview', 'else its name');
+  assert.deepEqual(by['Visits.Visit_Overview'].actions, ['Visits.DS_Visits'], 'the flows a screen calls, Marketplace ones left out');
+  assert.deepEqual(by['Visits.Visit_Overview'].next.map((n) => n.to), [by['Visits.Visit_Edit'].id], 'opens the edit page straight');
+  assert.deepEqual(by['Visits.Visit_Edit'].next.map((n) => n.to), [by['Visits.ACT_Visit_Save'].id, by['Visits.Visit_Overview'].id], 'save, and back to the overview');
+  assert.deepEqual(by['Visits.ACT_Visit_Save'].next.map((n) => n.to), [by['Visits.Visit_Done'].id], 'through its sub-microflow');
+  assert.equal(by['Visits.ACT_Visit_Save'].kind, 'system');
+  assert.equal(by['Visits.ACT_Visit_Save'].lane, 'logic');
+  assert.deepEqual(visits.roles, ['Host']);
+  assert.deepEqual(d.processes[0].roles, ['Host', 'Reception'], 'home: the default and a role’s own');
+  assert.deepEqual(d.processes[2].roles, ['Reception']);
+  assert.ok(new Set(d.processes.flatMap((p) => p.steps.map((s) => s.id))).size === d.processes.reduce((a, p) => a + p.steps.length, 0), 'step ids unique');
+  // Rows lay it out downwards.
+  const rows = rowsOf(visits);
+  assert.ok(rows.get(by['Visits.Visit_Done'].id)! > rows.get(by['Visits.Visit_Edit'].id)!);
+  // The role filter and the role chips use the processes' roles.
+  const v = { processes: d.processes, roles: [{ role: 'Host', unplaced: [] }, { role: 'Reception', unplaced: [] }, { role: 'Auditor', unplaced: [] }] };
+  assert.deepEqual(processesOfLane(v, 'Reception').map((p) => p.title), ['Home', 'Desk']);
+  assert.deepEqual(derivedRoles(v), ['Host', 'Reception'], 'a role in no process gets no chip');
+});
+
+test('derived: a busy screen draws a few and says how many more', async () => {
+  const many = Array.from({ length: 10 }, (_, i) => `Visits.Page_${i}`);
+  const app = DERIVE_APP();
+  for (const p of many) app.pages.set(p, ['Visits.Host']);
+  const d = await deriveProcesses(deriveInput({ app, menus: [{ caption: 'Busy', targets: ['Visits.Home'], children: [] }], homes: [], refs: async (qn) => (qn === 'Visits.Home' ? many : []) }));
+  const root = d.processes[0].steps[0];
+  assert.equal(root.next.length, 6);
+  assert.equal(root.does, 'Also leads to 4 more screens not drawn here');
+});
+
+test('the navigation read from units: home pages, a role’s own, menu items and their pages, what a page refers to, its title', { skip: SKIP }, async (t) => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'ao-nav-'));
+  const units = new ModelUnits(path.join(dir, '.cache'));
+  t.after(() => {
+    units.close();
+    removeDir(dir);
+  });
+  const r = path.join(dir, 'repo');
+  mkdirSync(r);
+  git(r, 'init', '-q', '-b', 'main');
+  const text = (s: string) => ({ $Type: 'Texts$Text', Items: [3, { $Type: 'Texts$Translation', LanguageCode: 'en_US', Text: s }] });
+  const formAction = (page: string) => ({ $Type: 'Forms$FormAction', FormSettings: { $Type: 'Forms$FormSettings', Form: page } });
+  await project(r, [
+    { n: 1, container: 1, hash: 'p', doc: { $Type: 'Projects$Project' } },
+    { n: 2, container: 1, hash: 'm', doc: { $Type: 'Projects$ModuleImpl', Name: 'Visits' } },
+    { n: 3, container: 2, hash: 'pg1', doc: { $Type: 'Forms$Page', Name: 'Visit_Overview', Title: text('Visits'), AllowedModuleRoles: [1, 'Visits.Host'], Widgets: [3, { $Type: 'Forms$ActionButton', Action: { $Type: 'Forms$MicroflowAction', MicroflowSettings: { Microflow: 'Visits.ACT_Visit_New' } } }] } },
+    { n: 4, container: 2, hash: 'pg2', doc: { $Type: 'Forms$Page', Name: 'Visit_Edit', AllowedModuleRoles: [1, 'Visits.Host'] } },
+    { n: 5, container: 2, hash: 'mf', doc: { $Type: 'Microflows$Microflow', Name: 'ACT_Visit_New', ObjectCollection: { Objects: [3, { $Type: 'Microflows$ActionActivity', Action: { $Type: 'Microflows$ShowPageAction', PageSettings: { Form: 'Visits.Visit_Edit' } } }] } } },
+    {
+      n: 6,
+      container: 1,
+      hash: 'nav',
+      doc: {
+        $Type: 'Navigation$NavigationDocument',
+        Profiles: [
+          2,
+          {
+            $Type: 'Navigation$NavigationProfile',
+            HomePage: { $Type: 'Navigation$HomePage', Page: 'Visits.Visit_Overview', Microflow: '' },
+            HomeItems: [2, { $Type: 'Navigation$RoleBasedHomePage', Page: 'Visits.Visit_Edit', Microflow: '', UserRole: 'Host' }],
+            Menu: { $Type: 'Menus$MenuItemCollection', Items: [3, { $Type: 'Menus$MenuItem', Caption: text('Visits'), Action: formAction('Visits.Visit_Overview'), Items: [3, { $Type: 'Menus$MenuItem', Caption: text('New'), Action: formAction('Visits.Visit_Edit'), Items: [3] }] }] },
+          },
+        ],
+      },
+    },
+    { n: 7, container: 1, hash: 'sec', doc: { $Type: 'Security$ProjectSecurity', UserRoles: [3, { $Type: 'Security$UserRole', Name: 'Host', ModuleRoles: [1, 'Visits.Host'] }] } },
+  ]);
+  git(r, 'add', '-A');
+  git(r, 'commit', '-qm', 'app');
+  const cm = (await units.commit(r, git(r, 'rev-parse', 'HEAD')))!;
+  const app = await appFactsOf(cm, () => false);
+  const nav = await navigationOf(cm, app);
+  assert.deepEqual(nav.homes, [{ target: 'Visits.Visit_Overview' }, { target: 'Visits.Visit_Edit', role: 'Host' }]);
+  assert.deepEqual(nav.menus, [{ caption: 'Visits', targets: ['Visits.Visit_Overview'], children: [{ caption: 'New', targets: ['Visits.Visit_Edit'], children: [] }] }]);
+  assert.deepEqual(await nav.refs('Visits.Visit_Overview'), ['Visits.ACT_Visit_New']);
+  assert.deepEqual(await nav.refs('Visits.ACT_Visit_New'), ['Visits.Visit_Edit']);
+  assert.equal(await nav.titleOf('Visits.Visit_Overview'), 'Visits');
+  const d = await deriveProcesses({ ...nav, app });
+  assert.deepEqual(d.processes.map((p) => [p.title, p.steps.map((s) => s.page ?? s.actions[0])]), [
+    ['Home', ['Visits.Visit_Overview', 'Visits.Visit_Edit', 'Visits.ACT_Visit_New']],
+    ['Visits', ['Visits.Visit_Overview', 'Visits.ACT_Visit_New', 'Visits.Visit_Edit']],
+  ]);
 });

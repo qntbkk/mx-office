@@ -6,10 +6,11 @@
 
 import './processes.css';
 import type { ProcessesView, ProcLane, ProcProcess, ProcStep } from '../../../shared/processes';
-import { builtCounts, processesOfLane, rowsOf } from '../../../shared/processes';
+import { builtCounts, derivedRoles, processesOfLane, rowsOf } from '../../../shared/processes';
+import { askLead } from '../lead-panel/hooks';
 import type { TabHooks } from '../../tabs/registry';
 import { store } from '../../state';
-import { h } from '../dom';
+import { h, toast } from '../dom';
 import { fileUrl, openDeliverable } from '../deliverables/viewer';
 
 type Show = 'both' | 'built' | 'planned';
@@ -86,19 +87,28 @@ export function processesTab(container: HTMLElement): TabHooks {
       const p = view.processes.find((x) => x.id === linked!.proc);
       const s = p?.steps.find((x) => x.id === linked!.step);
       if (p) {
-        lane = s && view.lanes.some((l) => l.id === s.lane && l.kind === 'role') ? s.lane : '*';
+        lane = view.derived ? (p.roles?.[0] ?? '*') : s && view.lanes.some((l) => l.id === s.lane && l.kind === 'role') ? s.lane : '*';
         proc = p.id;
         step = s?.id;
       }
       linked = undefined;
     }
-    const roleLanes = view.lanes.filter((l) => l.kind === 'role');
-    if (lane !== '*' && !roleLanes.some((l) => l.id === lane)) lane = roleLanes[0]?.id ?? '*';
+    const ids = roleIds(view);
+    if (lane !== '*' && !ids.includes(lane ?? '')) lane = ids[0] ?? '*';
     const procs = procsHere();
     if (!procs.some((p) => p.id === proc)) proc = procs[0]?.id;
     const p = procs.find((x) => x.id === proc);
     if (!p?.steps.some((s) => s.id === step)) step = p?.steps.find((s) => s.kind === 'task' || s.kind === 'system')?.id;
   }
+
+  const count = (n: number) => `${n} ${n === 1 ? 'process' : 'processes'}`;
+
+  const screensOf = (p: ProcProcess) => {
+    const n = p.steps.filter((s) => s.kind === 'task').length;
+    return `${n} ${n === 1 ? 'screen' : 'screens'}`;
+  };
+
+  const roleIds = (v: ProcessesView): string[] => (v.derived ? derivedRoles(v) : v.lanes.filter((l) => l.kind === 'role').map((l) => l.id));
 
   const procsHere = (): ProcProcess[] => (!view ? [] : lane === '*' || !lane ? view.processes : processesOfLane(view, lane));
 
@@ -117,6 +127,7 @@ export function processesTab(container: HTMLElement): TabHooks {
       b.onclick = () => ((show = s), draw());
       return b;
     }));
+    if (v.derived) return derivedHead(v);
     const where = `Read from ${v.modelPath ?? 'the process model'} on ${v.where}${v.commit ? ` @ ${v.commit.slice(0, 7)}` : ''}.`;
     const builtLine = v.built.ok ? 'Built is read from the app’s model at the same commit.' : `Built isn’t checked: ${v.built.why}.`;
     return h(
@@ -124,6 +135,30 @@ export function processesTab(container: HTMLElement): TabHooks {
       {},
       h('div.pcs-grow', {}, h('h2', {}, 'Processes'), h('p.pf-hint', {}, `Every business process in the app, per user role: the screens on their wireframes and the logic behind them. ${where} ${builtLine}`), ...v.problems.slice(0, 3).map((p) => h('p.pcs-problem', {}, `⚠️ ${p}`)), v.problems.length > 3 ? h('p.pcs-problem', {}, `…and ${v.problems.length - 3} more about the model`) : null),
       seg,
+    );
+  }
+
+  function derivedHead(v: ProcessesView): HTMLElement {
+    const ask = h('button.btn.primary', { type: 'button', title: 'The Chief Analyst draws the toolkit’s process map (design/process-model.json): the real business processes, with decisions and handoffs' }, 'Ask the Chief Analyst to draw the process map');
+    ask.onclick = () => {
+      const text = 'Please draw the toolkit’s process map for this app (skills/process-map.md): design/process-model.json with the business processes per user role, their decisions and handoffs, each screen step naming its page and microflows, and the wireframes it uses. The Processes tab shows a view derived from the navigation until then.';
+      if (askLead(text)) return;
+      // Expert mode (no team-lead panel): copied for your own session; a clipboard that never answers still gets a word.
+      const copied = navigator.clipboard ? navigator.clipboard.writeText(text).then(() => true, () => false) : Promise.resolve(false);
+      void Promise.race([copied, new Promise<boolean>((r) => setTimeout(() => r(false), 1500))]).then((ok) => toast(ok ? 'Copied: paste it into your Claude Code session' : `Ask your Claude Code session: ${text}`));
+    };
+    return h(
+      'div.pcs-head',
+      {},
+      h(
+        'div.pcs-grow',
+        {},
+        h('h2', {}, 'Processes'),
+        h('p.pcs-derived', {}, h('span.pcs-badge.pcs-b-plan', {}, 'Derived from the app'), ` From the app’s navigation on ${v.where}${v.commit ? ` @ ${v.commit.slice(0, 7)}` : ''}: per menu item, the screens it opens and the screens they lead to, with the microflows in between.`),
+        h('p.pf-hint', {}, 'This shows what each role can do in the app, not the business process: decisions and handoffs between roles are missing. The toolkit’s process map adds them, and then this tab shows it instead.'),
+        ...v.problems.slice(0, 3).map((p) => h('p.pcs-problem', {}, `⚠️ ${p}`)),
+      ),
+      ask,
     );
   }
 
@@ -139,18 +174,18 @@ export function processesTab(container: HTMLElement): TabHooks {
       };
       return b;
     };
-    const rl = v.lanes.filter((l) => l.kind === 'role');
+    const rl = v.derived ? derivedRoles(v).map((r) => ({ id: r, label: r, userRole: r as string | undefined })) : v.lanes.filter((l) => l.kind === 'role');
     return h(
       'div.pcs-roles',
       {},
       h('span.pcs-roles-label', {}, 'Show the app as'),
-      ...rl.map((l) => chip(l.id, l.label, `${processesOfLane(v, l.id).length} processes`, l.userRole ? `The app’s user role ${l.userRole}` : 'No user role in the app has this name')),
-      chip('*', 'Everyone', `${v.processes.length} processes`, 'Every process'),
+      ...rl.map((l) => chip(l.id, l.label, count(processesOfLane(v, l.id).length), l.userRole ? `The app’s user role ${l.userRole}` : 'No user role in the app has this name')),
+      chip('*', 'Everyone', count(v.processes.length), 'Every process'),
     );
   }
 
   function list(v: ProcessesView): HTMLElement {
-    const laneObj = v.lanes.find((l) => l.id === lane);
+    const laneObj = v.derived ? (lane && lane !== '*' ? { id: lane, label: lane, kind: 'role' as const, userRole: lane } : undefined) : v.lanes.find((l) => l.id === lane);
     const items = procsHere().map((p) => {
       const c = builtCounts(p);
       const pins = p.steps.reduce((a, s) => a + s.pins, 0);
@@ -158,8 +193,8 @@ export function processesTab(container: HTMLElement): TabHooks {
         'button.pcs-proc',
         { type: 'button', class: p.id === proc ? 'on' : '', 'aria-current': p.id === proc ? 'true' : 'false' },
         h('span.pcs-proc-t', {}, p.title),
-        h('span.pcs-proc-m', {}, v.built.ok ? `${c.built}/${c.total} steps built` : `${c.total} steps`, c.differs ? h('span.pcs-badge.pcs-b-warn', {}, `${c.differs} differs`) : null, pins ? h('span.pcs-badge.pcs-b-q', { title: 'Open questions and assumptions pinned here' }, `${pins} ?`) : null),
-        v.built.ok && c.total ? h('span.pcs-bar', {}, h('i', { style: `width:${Math.round((c.built / c.total) * 100)}%` })) : null,
+        h('span.pcs-proc-m', {}, v.derived ? screensOf(p) : v.built.ok ? `${c.built}/${c.total} steps built` : `${c.total} steps`, c.differs ? h('span.pcs-badge.pcs-b-warn', {}, `${c.differs} differs`) : null, pins ? h('span.pcs-badge.pcs-b-q', { title: 'Open questions and assumptions pinned here' }, `${pins} ?`) : null),
+        !v.derived && v.built.ok && c.total ? h('span.pcs-bar', {}, h('i', { style: `width:${Math.round((c.built / c.total) * 100)}%` })) : null,
       );
       b.onclick = () => {
         proc = p.id;
@@ -200,7 +235,7 @@ export function processesTab(container: HTMLElement): TabHooks {
     };
     const c = h('div.pcs-canvas', { style: `width:${W}px;height:${H}px` });
     lanesUsed.forEach((l, i) => {
-      c.append(h(`div.pcs-lane${i % 2 ? '.alt' : ''}`, { style: `left:${i * LANE_W}px;width:${LANE_W}px;height:${H}px` }), h('div.pcs-lanehead', { style: `left:${i * LANE_W}px;width:${LANE_W}px;height:${TOP}px`, title: laneTitle(l) }, l.label, h('small', {}, l.kind === 'role' ? 'screens' : l.kind)));
+      c.append(h(`div.pcs-lane${i % 2 ? '.alt' : ''}`, { style: `left:${i * LANE_W}px;width:${LANE_W}px;height:${H}px` }), h('div.pcs-lanehead', { style: `left:${i * LANE_W}px;width:${LANE_W}px;height:${TOP}px`, title: laneTitle(l) }, l.label, v.derived ? null : h('small', {}, l.kind === 'role' ? 'screens' : l.kind)));
     });
     // Edges, under the steps.
     const NS = 'http://www.w3.org/2000/svg';
@@ -256,7 +291,7 @@ export function processesTab(container: HTMLElement): TabHooks {
       const sel = s.id === step;
       const st = s.built?.state;
       const cls = `${sel ? '.sel' : ''}${st === 'planned' ? '.planned' : ''}`;
-      const marks = [stateMark(s), s.pins ? h('span.pcs-qpin', { title: `${s.pins} open question${s.pins === 1 ? '' : 's'} or assumption${s.pins === 1 ? '' : 's'}` }, '?') : null];
+      const marks = [v.derived ? null : stateMark(s), s.pins ? h('span.pcs-qpin', { title: `${s.pins} open question${s.pins === 1 ? '' : 's'} or assumption${s.pins === 1 ? '' : 's'}` }, '?') : null];
       const away = s.next.filter((n) => n.process).map((n) => v.processes.find((x) => x.id === n.process)?.title ?? n.process!);
       let node: HTMLElement;
       if (s.kind === 'task') {
@@ -289,13 +324,13 @@ export function processesTab(container: HTMLElement): TabHooks {
     }));
     const c0 = builtCounts(p);
     const mapPath = v.modelPath?.replace(/process-model\.json$/, 'process-map.html');
-    const mapBtn = mapPath ? h('button.btn.small', { type: 'button', title: 'The process map document this flow comes from' }, '📄 Process map') : null;
+    const mapBtn = mapPath && !v.derived ? h('button.btn.small', { type: 'button', title: 'The process map document this flow comes from' }, '📄 Process map') : null;
     if (mapBtn && mapPath) mapBtn.onclick = () => openDeliverable(floor, { path: mapPath, where: [{ src: 'main', label: 'main' }] }, undefined, undefined, `#/${encodeURIComponent(p.id)}`);
     wrap.append(
-      h('div.pcs-ctool', {}, h('h3', {}, p.title), v.built.ok ? h('span.pcs-badge.pcs-b-ok', {}, `${c0.built}/${c0.total} built`) : null, c0.differs ? h('span.pcs-badge.pcs-b-warn', {}, `${c0.differs} differs`) : null, h('span.pcs-grow'), fitBtn, mapBtn),
+      h('div.pcs-ctool', {}, h('h3', {}, p.title), v.built.ok && !v.derived ? h('span.pcs-badge.pcs-b-ok', {}, `${c0.built}/${c0.total} built`) : null, c0.differs ? h('span.pcs-badge.pcs-b-warn', {}, `${c0.differs} differs`) : null, h('span.pcs-grow'), fitBtn, mapBtn),
       ...(p.summary ? [h('p.pcs-summary', {}, p.summary)] : []),
       box,
-      legend(),
+      v.derived ? h('div.pcs-legend', {}, h('span', {}, '▭ screen · ⬭ microflow that leads to the next screen'), p.roles?.length ? h('span', {}, `Who can open it: ${p.roles.join(', ')}`) : null) : legend(),
     );
     // Fit the lanes into the width once the box is in the page.
     requestAnimationFrame(() => {
@@ -308,7 +343,7 @@ export function processesTab(container: HTMLElement): TabHooks {
     return wrap;
   }
 
-  const laneTitle = (l: ProcLane) => (l.kind !== 'role' ? `${l.label}: ${l.kind}` : l.userRole ? `${l.label}: the app’s user role ${l.userRole}` : `${l.label}: no user role in the app has this name, so who can open what isn’t checked`);
+  const laneTitle = (l: ProcLane) => (view?.derived ? (l.kind === 'role' ? 'Screens: the pages this menu item leads to' : 'App logic: the microflows and nanoflows that open the next screen') : l.kind !== 'role' ? `${l.label}: ${l.kind}` : l.userRole ? `${l.label}: the app’s user role ${l.userRole}` : `${l.label}: no user role in the app has this name, so who can open what isn’t checked`);
 
   const legend = () =>
     h(
@@ -327,7 +362,7 @@ export function processesTab(container: HTMLElement): TabHooks {
     if (!p || !s) return h('aside.pcs-detail', {}, h('p.pf-hint', { style: 'padding:16px' }, 'Pick a step to see it here.'));
     const l = v.lanes.find((x) => x.id === s.lane);
     const st = s.built?.state;
-    const badge = !v.built.ok || !st || st === 'unchecked' ? null : h(`span.pcs-badge.pcs-b-${st === 'built' ? 'ok' : st === 'differs' ? 'warn' : 'plan'}`, {}, STATE_WORDS[st]);
+    const badge = v.derived || !v.built.ok || !st || st === 'unchecked' ? null : h(`span.pcs-badge.pcs-b-${st === 'built' ? 'ok' : st === 'differs' ? 'warn' : 'plan'}`, {}, STATE_WORDS[st]);
     const usedIn = v.processes.filter((x) => x.steps.some((y) => (s.page && y.page === s.page) || y.id === s.id));
     const sections: (HTMLElement | null)[] = [];
     if (s.kind === 'task') {
@@ -336,9 +371,9 @@ export function processesTab(container: HTMLElement): TabHooks {
       if (open && s.wireframe) open.onclick = () => openDeliverable(floor, { path: s.wireframe!, where: [{ src: 'main', label: 'main' }] });
       sections.push(h('section', {}, h('h4', {}, 'Wireframe'), big, h('div.pcs-row', {}, s.wireframe ? h('code.pcs-path', {}, s.wireframe) : null, h('span.pcs-grow'), open)));
     }
-    if (s.built?.notes.length && st !== 'unchecked') sections.push(h('section', {}, h('h4', {}, st === 'planned' ? 'Not built yet' : 'Differs from the map'), ...s.built.notes.map((n) => h('p.pcs-note', {}, n))));
+    if (!v.derived && s.built?.notes.length && st !== 'unchecked') sections.push(h('section', {}, h('h4', {}, st === 'planned' ? 'Not built yet' : 'Differs from the map'), ...s.built.notes.map((n) => h('p.pcs-note', {}, n))));
     const rows: [string, string | HTMLElement | null][] = [
-      ['Lane', l ? `${l.label}${l.userRole ? ` (user role ${l.userRole})` : ''}` : s.lane],
+      v.derived ? ['Process roles', p.roles?.join(', ') || null] : ['Lane', l ? `${l.label}${l.userRole ? ` (user role ${l.userRole})` : ''}` : s.lane],
       ['Page', s.built?.page ?? s.page ?? null],
       ['Microflows', s.actions.length ? s.actions.join(', ') : null],
       ['Does', s.does ?? null],

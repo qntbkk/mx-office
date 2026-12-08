@@ -66,6 +66,8 @@ export interface ProcProcess {
   title: string;
   summary?: string;
   steps: ProcStep[];
+  /** The user roles that take part, when the lanes don't say (a process derived from the app). */
+  roles?: string[];
 }
 
 /** What a user role reaches in the app that sits on no step of any process (pages it may open). */
@@ -82,6 +84,8 @@ export interface ProcessesView {
   where: string;
   /** The model's path in the repository, when there is one. */
   modelPath?: string;
+  /** No process map: the processes are derived from the app's navigation (server/processes/derive.ts). */
+  derived?: boolean;
   app?: string;
   lanes: ProcLane[];
   processes: ProcProcess[];
@@ -342,7 +346,11 @@ export function countPins(processes: ProcProcess[], pins: readonly Pin[]): void 
 // ---------- reading for the tab ----------
 
 /** The processes a lane label belongs to: those with at least one step in the lane. */
-export const processesOfLane = (v: Pick<ProcessesView, 'processes'>, lane: string): ProcProcess[] => v.processes.filter((p) => p.steps.some((s) => s.lane === lane));
+/** A role's processes: those with a step in its lane, or (derived) those it takes part in. */
+export const processesOfLane = (v: Pick<ProcessesView, 'processes'>, lane: string): ProcProcess[] => v.processes.filter((p) => (p.roles ? p.roles.includes(lane) : p.steps.some((s) => s.lane === lane)));
+
+/** The user roles a derived view's processes name, in the app's order. */
+export const derivedRoles = (v: Pick<ProcessesView, 'processes' | 'roles'>): string[] => v.roles.map((r) => r.role).filter((r) => v.processes.some((p) => p.roles?.includes(r)));
 
 /** Steps that can be built (a screen or logic), for the "n/m built" counts. */
 export const checkable = (p: ProcProcess): ProcStep[] => p.steps.filter((s) => s.kind === 'task' || s.kind === 'system');

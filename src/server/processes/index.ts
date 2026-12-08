@@ -19,6 +19,9 @@ import { list, str, strings } from '../model/bson.js';
 import { docsOfUnits } from '../app-explorer/business.js';
 import { insideCheckout } from '../changes.js';
 import { overlay, patternOf, wireframeCards, type AppFacts } from './built.js';
+import { deriveProcesses, type DeriveInput, type NavItem } from './derive.js';
+import type { BsonDoc } from '../model/bson.js';
+import { textOf } from '../app-explorer/business.js';
 import { countPins, shortName, parseProcessModel, PROCESS_MODEL_GLOBS, wireframeIndex, wireframesDirOf, WIREFRAME_DIRS, type ProcessesView, type WireframeFile, type WireframesView } from '../../shared/processes.js';
 
 const MODEL_MAX = 4 * 1024 * 1024;
@@ -236,11 +239,12 @@ async function build(ctx: Ctx, floor: Floor, place: Place, where: string, paths:
   view.problems = [...problems, ...wf.warnings].slice(0, 60);
   const wireframes: WireframesView = { where, ...(commit ? { commit } : {}), ...(wfDir ? { dir: wfDir } : {}), cards: [], noWireframe: [], roles: [], built: { ok: false, why: '' }, problems: [...wf.warnings] };
   let app: AppFacts | undefined;
+  let cm: CommitModel | null = null;
   let why = '';
   if (!commit) why = 'The project folder has no commit to read the app from';
   else
     try {
-      const cm = await modelOf(ctx).units.commit(floor.dir, commit);
+      cm = await modelOf(ctx).units.commit(floor.dir, commit);
       if (!cm) why = 'The app’s model couldn’t be read at this commit (no .mpr, or this machine’s Node can’t read it)';
       else {
         const flowNames = view.processes.flatMap((p) => p.steps.flatMap((s) => s.actions));
@@ -252,14 +256,28 @@ async function build(ctx: Ctx, floor: Floor, place: Place, where: string, paths:
     } catch (err) {
       why = `Couldn’t read the app’s model: ${(err as Error).message.slice(0, 200)}`;
     }
+  // No process map: the processes the app's navigation leads to, each screen on its wireframe.
+  if (app && cm && !modelPath) {
+    try {
+      const d = await deriveProcesses({ ...(await navigationOf(cm, app)), app });
+      if (d.processes.length) {
+        view.derived = true;
+        view.lanes = d.lanes;
+        view.processes = d.processes;
+        for (const p of d.processes) for (const st of p.steps) if (st.page) { const w = wf.resolve(st.page); if (w) st.wireframe = w; }
+      }
+    } catch (err) {
+      view.problems.push(`Couldn’t derive the processes from the app: ${(err as Error).message.slice(0, 200)}`);
+    }
+  }
   if (app) {
     view.roles = overlay(view.lanes, view.processes, app);
-    if (view.processes.length) {
+    if (view.processes.length && !view.derived) {
       if (!view.roles.length) view.problems.push('The app has no user roles (no project security): who can open what isn’t checked');
       const unmatched = view.lanes.filter((l) => l.kind === 'role' && !l.userRole).map((l) => l.label);
       if (unmatched.length && view.roles.length) view.problems.push(`No user role in the app is called ${unmatched.join(', ')}: name the lane like the role to check who can open what`);
     }
-    if (raw !== undefined) view.built = { ok: true };
+    if (raw !== undefined || view.derived) view.built = { ok: true };
     wireframes.built = { ok: true };
     wireframes.roles = [...app.userRoles.keys()];
   } else {
@@ -268,4 +286,68 @@ async function build(ctx: Ctx, floor: Floor, place: Place, where: string, paths:
   }
   Object.assign(wireframes, wireframeCards(wf, view.lanes, view.processes, app));
   return { view, wireframes };
+}
+
+// ---------- what derive.ts reads ----------
+
+const NAV_TYPES = new Set(['Navigation$NavigationDocument', 'Menus$MenuDocument']);
+const DOC_TYPES = new Set(['Forms$Page', 'Microflows$Microflow', 'Microflows$Nanoflow']);
+const docKept = new Map<string, { refs: string[]; title?: string }>();
+
+/** Every string in a document, depth first (the names of what it refers to are strings). */
+function stringsIn(v: unknown, out: string[], depth = 0): void {
+  if (depth > 60) return;
+  if (typeof v === 'string') out.push(v);
+  else if (Array.isArray(v)) for (const x of v) stringsIn(x, out, depth + 1);
+  else if (v && typeof v === 'object') for (const x of Object.values(v)) stringsIn(x, out, depth + 1);
+}
+
+/** The app's navigation (profiles' home pages and menus, menu documents) and a reader of what a page or flow refers to. */
+export async function navigationOf(cm: CommitModel, app: AppFacts): Promise<Omit<DeriveInput, 'app'>> {
+  const known = (qn: string) => app.pages.has(qn) || app.flows.has(qn);
+  const targets = (v: unknown) => {
+    const out: string[] = [];
+    stringsIn(v, out);
+    return [...new Set(out.filter(known))];
+  };
+  const item = (d: BsonDoc): NavItem => ({ caption: textOf(d.Caption) ?? '', targets: targets(d.Action), children: list(d.Items).map(item) });
+  const menus: NavItem[] = [];
+  const later: NavItem[] = [];
+  const homes: DeriveInput['homes'] = [];
+  const byQn = new Map<string, { id: string; hash?: string; type: string }>();
+  for (const u of cm.ix.units.values()) {
+    if (u.qn && DOC_TYPES.has(u.type)) byQn.set(u.qn, u);
+    if (!NAV_TYPES.has(u.type)) continue;
+    const d = await cm.ix.read(u.id);
+    if (u.type === 'Menus$MenuDocument') {
+      later.push(...list(d?.Items).map(item));
+      continue;
+    }
+    for (const p of list(d?.Profiles)) {
+      const home = p.HomePage as BsonDoc | undefined;
+      const t = str(home?.Page) || str(home?.Microflow);
+      if (known(t)) homes.push({ target: t });
+      for (const hi of list(p.HomeItems)) {
+        const ht = str(hi.Page) || str(hi.Microflow);
+        if (known(ht)) homes.push({ target: ht, ...(str(hi.UserRole) ? { role: str(hi.UserRole) } : {}) });
+      }
+      menus.push(...list((p.Menu as BsonDoc | undefined)?.Items).map(item));
+    }
+  }
+  const doc = async (qn: string) => {
+    const u = byQn.get(qn);
+    if (!u) return { refs: [] };
+    const key = `${u.type}\0${u.hash ?? u.id}`;
+    let got = u.hash ? docKept.get(key) : undefined;
+    if (!got) {
+      const d = await cm.ix.read(u.id);
+      const all: string[] = [];
+      stringsIn(d, all);
+      const title = u.type === 'Forms$Page' ? textOf(d?.Title) : undefined;
+      got = { refs: [...new Set(all.filter((x) => x !== qn && known(x)))], ...(title ? { title } : {}) };
+      if (u.hash) docKept.set(key, got), bound(docKept, 20_000);
+    }
+    return got;
+  };
+  return { menus: [...menus, ...later], homes, refs: async (qn) => (await doc(qn)).refs, titleOf: async (qn) => (await doc(qn)).title };
 }
