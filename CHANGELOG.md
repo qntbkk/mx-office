@@ -6,6 +6,7 @@ next one. Each entry says what you'll notice, then anything to know. Commit hash
 
 ## Unreleased
 
+- **🔀 Processes for apps without a process map**: the Processes tab now derives them from the app's navigation, marked *Derived from the app*: per menu item (and the home pages), the screens it opens and the screens they lead to, with the microflows that open the next screen, per user role, each screen on its wireframe. It says what it is not (no decisions or handoffs between roles) and offers **Ask the Chief Analyst to draw the process map**. See [Processes](/docs/using-the-office/processes#derived-from-the-app).
 - **🎨 Wireframes in the Design gallery**: its new first part shows every wireframe of the project beside the app's page it is of, grouped by module and marked **Matches**, **Differs** (a role that shows it in a process can't open it) or **Not built**, with filters by role and state, totals, the app's pages with no wireframe, and links to the Model tab and to the step in Processes. Works without a process map too. See [Design systems](/docs/using-the-office/design-systems#wireframes).
 
 ## 2026-12-08 · release 87 (`20a14f4`)
