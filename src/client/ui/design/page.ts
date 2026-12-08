@@ -2,7 +2,8 @@
 // waiting, or the client's version it could adopt), the administration patterns with their states, constraints
 // and Mendix reference, "Use for…" (a pattern selection: recorded only, no model call, the app doesn't change),
 // and screenshots of the running live app (Capture now never starts it; a stopped app's screenshots stay,
-// labelled as history). Fetched on show and after each action; nothing runs while the tab is hidden.
+// labelled as history). First of all, Wireframes (./wireframes.ts): every wireframe beside the app's page it is of.
+// Fetched on show and after each action; nothing runs while the tab is hidden.
 
 import { PATTERNS, PATTERN_VERIFIED, type Pattern } from '../../../shared/design/patterns';
 import { pointerOf } from '../../../shared/design/types';
@@ -12,6 +13,8 @@ import type { TabHooks } from '../../tabs/registry';
 import { store } from '../../state';
 import { h, toast } from '../dom';
 import { designApi } from './api';
+import { fetchWireframes, wireframesSection } from './wireframes';
+import type { WireframesView, WireframeState } from '../../../shared/processes';
 import './design.css';
 
 /** Text with `code` spans as <code>. */
@@ -21,6 +24,10 @@ export function designTab(container: HTMLElement): TabHooks {
   const root = h('div.dg-page');
   container.replaceChildren(root);
   let view: ProjectDesignView | undefined;
+  let wireframes: WireframesView | undefined;
+  let wfError = '';
+  let part: 'wireframes' | 'system' = 'wireframes';
+  const wfUi: { role: string; state: 'all' | WireframeState; all: boolean } = { role: '', state: 'all', all: false };
   let shown = false;
   let asking = 0;
 
@@ -41,7 +48,7 @@ export function designTab(container: HTMLElement): TabHooks {
 
   function head(v: ProjectDesignView): HTMLElement {
     const b = v.binding;
-    const lines: (HTMLElement | null)[] = [h('h2', {}, 'Design gallery')];
+    const lines: (HTMLElement | null)[] = [];
     if (b) {
       lines.push(h('p', {}, h('strong', {}, bindingWords(b)), ` · ${b.preset} preset · adopted ${new Date(b.approval.at).toLocaleDateString()} by ${b.approval.by} (${b.approval.kind === 'wizard' ? 'at setup' : 'on the decision card'})`));
       lines.push(h('p.pf-hint', {}, `Started from ${startWords(b.start)}.${b.applied ? ` Theme ${b.themeName} applied with mxcli ${b.applied.mxcli ?? ''}${b.applied.branch ? ` on the branch ${b.applied.branch}, merged` : ''}.` : b.kind === 'atlas' ? ' Atlas defaults: no theme change.' : ''} Agents get one Design line and a guidance file with each task.`));
@@ -145,11 +152,29 @@ export function designTab(container: HTMLElement): TabHooks {
     );
   }
 
+  function switcher(): HTMLElement {
+    return h(
+      'div.dg-switch',
+      { role: 'group', 'aria-label': 'Part of the gallery' },
+      ...(['wireframes', 'system'] as const).map((p) => {
+        const b = h('button', { type: 'button', class: p === part ? 'on' : '', 'aria-pressed': String(p === part) }, p === 'wireframes' ? `Wireframes${wireframes?.cards.length ? ` (${wireframes.cards.length})` : ''}` : 'Design system');
+        b.onclick = () => ((part = p), draw());
+        return b;
+      }),
+    );
+  }
+
   function draw() {
     if (!view) return void root.replaceChildren(h('p.pf-hint', {}, 'Asking the office…'));
     const v = view;
+    if (part === 'wireframes') {
+      const body = wfError ? h('p.pf-warn', {}, `Couldn’t read the wireframes: ${wfError}`) : wireframes ? wireframesSection(v.floor, wireframes, wfUi, draw) : h('p.pf-hint', {}, 'Reading the wireframes…');
+      return void root.replaceChildren(h('div.dg-head', {}, h('h2', {}, 'Design gallery')), switcher(), body);
+    }
     root.replaceChildren(
       ...[
+        h('div.dg-head', {}, h('h2', {}, 'Design gallery')),
+        switcher(),
         head(v),
         proposal(v),
         h('section.dg-sec', {}, h('h3', {}, 'Patterns (administration)'), h('p.pf-hint', {}, v.binding ? '“Use for” records which pattern a page or an issue uses: its task then gets that pattern’s guidance. Nothing in the app changes, and no model is asked.' : `These are the patterns a design system brings. Adopt one to record choices.${v.binding ? '' : ` (${KEEP_WORDS} is the default.)`}`), h('div.dg-patterns', {}, ...PATTERNS.map((p) => patternCard(v, p)))),
@@ -162,6 +187,20 @@ export function designTab(container: HTMLElement): TabHooks {
     const floor = store.floor;
     if (!floor) return;
     const n = ++asking;
+    // The wireframes come in on their own: the design part doesn't wait for the app's model.
+    void fetchWireframes(floor).then(
+      (w) => {
+        if (n !== asking || floor !== store.floor) return;
+        wireframes = w;
+        wfError = '';
+        if (shown && view) draw();
+      },
+      (err: Error) => {
+        if (n !== asking) return;
+        wfError = err.message;
+        if (shown && view) draw();
+      },
+    );
     try {
       const v = await designApi.project(floor);
       if (n !== asking || floor !== store.floor) return;
@@ -184,6 +223,7 @@ export function designTab(container: HTMLElement): TabHooks {
     },
     refresh: () => {
       view = undefined;
+      wireframes = undefined;
       draw();
       void load();
     },

@@ -38,4 +38,6 @@ Each step is checked against the app's model at the **same commit** as the map, 
 
 Decisions and ends aren't checked. A microflow named with `*` (for example `SUB_Notify_*`) matches any microflow of that shape. Pages of Marketplace modules never count as *not in a process yet*.
 
+Every wireframe, also those on no step, is in the [Design gallery](design-systems.md#wireframes) beside its built page; a card there links back to its step here.
+
 The tab only reads; it changes nothing in the project. The comparison is by structure (names and roles), not by what is on each page.

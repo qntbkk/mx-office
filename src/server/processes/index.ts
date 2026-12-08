@@ -18,8 +18,8 @@ import type { CommitModel } from '../model/units.js';
 import { list, str, strings } from '../model/bson.js';
 import { docsOfUnits } from '../app-explorer/business.js';
 import { insideCheckout } from '../changes.js';
-import { overlay, patternOf, type AppFacts } from './built.js';
-import { countPins, shortName, parseProcessModel, PROCESS_MODEL_GLOBS, wireframeIndex, wireframesDirOf, type ProcessesView, type WireframeFile } from '../../shared/processes.js';
+import { overlay, patternOf, wireframeCards, type AppFacts } from './built.js';
+import { countPins, shortName, parseProcessModel, PROCESS_MODEL_GLOBS, wireframeIndex, wireframesDirOf, WIREFRAME_DIRS, type ProcessesView, type WireframeFile, type WireframesView } from '../../shared/processes.js';
 
 const MODEL_MAX = 4 * 1024 * 1024;
 const WF_MAX = 300;
@@ -137,13 +137,18 @@ function bound<K, V>(m: Map<K, V>, max: number) {
   while (m.size > max) m.delete(m.keys().next().value!);
 }
 
-const kept = new Map<string, Promise<ProcessesView>>();
+interface Both {
+  view: ProcessesView;
+  wireframes: WireframesView;
+}
 
-/** The project's processes view, as the tab shows it. Never throws: what went wrong is under `problems` or `built`. */
-export async function processesView(ctx: Ctx, floor: Floor): Promise<ProcessesView> {
+const kept = new Map<string, Promise<Both>>();
+
+/** The project's processes and wireframes, read once per commit (a folder: per HEAD, model version and file count). */
+async function bothOf(ctx: Ctx, floor: Floor): Promise<Both> {
   const src = await sourceOf(ctx, floor, 'main');
   const place = src ? await placeOf(src) : undefined;
-  if (!place) return empty('main', 'The office couldn’t read the project’s main branch');
+  if (!place) return emptyBoth('main', 'The office couldn’t read the project’s main branch');
   const where = 'dir' in place ? 'the project folder' : src && 'branch' in src ? src.branch : 'main';
   const paths = await filesAt(place);
   const modelPath = PROCESS_MODEL_GLOBS.flatMap((g) => paths.filter((p) => globRe(g).test(p)))[0];
@@ -162,71 +167,105 @@ export async function processesView(ctx: Ctx, floor: Floor): Promise<ProcessesVi
   key = `${floor.id}\0${key}`;
   let p = kept.get(key);
   if (!p) {
-    p = build(ctx, floor, place, where, paths, modelPath).catch((err: Error) => empty(where, `Couldn’t read the processes: ${err.message.slice(0, 200)}`));
+    p = build(ctx, floor, place, where, paths, modelPath).catch((err: Error) => emptyBoth(where, `Couldn’t read the processes: ${err.message.slice(0, 200)}`));
     kept.set(key, p);
     bound(kept, KEPT);
     // A failure isn't kept: it may pass next time.
     void p.then((v) => {
-      if (!v.built.ok && /couldn’t read/i.test(v.built.why)) kept.delete(key);
+      if (!v.wireframes.built.ok && /couldn’t read/i.test(v.wireframes.built.why)) kept.delete(key);
     });
   }
   return p;
 }
 
+/** The project's processes view, as the tab shows it. Never throws: what went wrong is under `problems` or `built`. */
+export async function processesView(ctx: Ctx, floor: Floor): Promise<ProcessesView> {
+  return (await bothOf(ctx, floor)).view;
+}
+
+/** The project's wireframes beside the app's pages, as the Design gallery shows them. Never throws. */
+export async function wireframesView(ctx: Ctx, floor: Floor): Promise<WireframesView> {
+  return (await bothOf(ctx, floor)).wireframes;
+}
+
 function empty(where: string, why?: string): ProcessesView {
   return { where, lanes: [], processes: [], standalone: [], pins: [], roles: [], built: { ok: false, why: why ?? 'No process model' }, problems: [] };
 }
+function emptyBoth(where: string, why: string): Both {
+  return { view: empty(where, why), wireframes: { where, cards: [], noWireframe: [], roles: [], built: { ok: false, why }, problems: [] } };
+}
 
-async function build(ctx: Ctx, floor: Floor, place: Place, where: string, paths: string[], modelPath: string | undefined): Promise<ProcessesView> {
+/** The wireframes folder when no model names one: the first of the usual places that has a wireframe. */
+const defaultWireframesDir = (paths: string[]): string | undefined =>
+  WIREFRAME_DIRS.flatMap((g) => paths.filter((p) => globRe(`${g}/*.html`).test(p)).map((p) => p.slice(0, p.lastIndexOf('/'))))[0];
+
+async function build(ctx: Ctx, floor: Floor, place: Place, where: string, paths: string[], modelPath: string | undefined): Promise<Both> {
   const commit = 'dir' in place ? await headOf(place.dir) : place.sha;
-  const base: ProcessesView = { ...empty(where, 'No process model'), ...(commit ? { commit } : {}) };
-  if (!modelPath) return base;
-  const text = await textAt(place, modelPath, MODEL_MAX);
+  const view: ProcessesView = { ...empty(where, 'No process model'), ...(commit ? { commit } : {}) };
+  const problems: string[] = [];
   let raw: unknown;
-  try {
-    raw = text === undefined ? undefined : JSON.parse(text.replace(/^﻿/, ''));
-  } catch {
-    return { ...base, modelPath, problems: [`${modelPath} isn’t valid JSON`] };
+  if (modelPath) {
+    view.modelPath = modelPath;
+    const text = await textAt(place, modelPath, MODEL_MAX);
+    if (text === undefined) problems.push(`${modelPath} couldn’t be read (too big, or gone)`);
+    else
+      try {
+        raw = JSON.parse(text.replace(/^﻿/, ''));
+      } catch {
+        problems.push(`${modelPath} isn’t valid JSON`);
+      }
   }
-  if (raw === undefined) return { ...base, modelPath, problems: [`${modelPath} couldn’t be read (too big, or gone)`] };
-  // Wireframes: beside the model, unless the model names its folder.
-  const named = typeof (raw as { wireframes?: unknown }).wireframes === 'string' ? (raw as { wireframes: string }).wireframes : undefined;
-  const wfDir = wireframesDirOf(modelPath, named);
-  const wfPaths = paths.filter((p) => p.startsWith(`${wfDir}/`) && !p.slice(wfDir.length + 1).includes('/') && /\.html$/i.test(p)).slice(0, WF_MAX);
+  // Wireframes: beside the model, unless the model names its folder; with no (readable) model, the usual places.
+  const named = raw && typeof (raw as { wireframes?: unknown }).wireframes === 'string' ? (raw as { wireframes: string }).wireframes : undefined;
+  const wfDir = modelPath && raw !== undefined ? wireframesDirOf(modelPath, named) : defaultWireframesDir(paths);
+  const wfPaths = wfDir ? paths.filter((p) => p.startsWith(`${wfDir}/`) && !p.slice(wfDir.length + 1).includes('/') && /\.html$/i.test(p)).slice(0, WF_MAX) : [];
   const heads: WireframeFile[] = (await Promise.all(wfPaths.map(async (p) => ({ path: p, head: (await headAt(place, p)) ?? '' })))).filter((f) => f.head);
-  const tsv = paths.includes(`${wfDir}/PAGE-MAP.tsv`) ? await textAt(place, `${wfDir}/PAGE-MAP.tsv`, TSV_MAX) : undefined;
+  const tsv = wfDir && paths.includes(`${wfDir}/PAGE-MAP.tsv`) ? await textAt(place, `${wfDir}/PAGE-MAP.tsv`, TSV_MAX) : undefined;
   const wf = wireframeIndex(heads, tsv);
-  const parsed = parseProcessModel(raw, wf);
-  const view: ProcessesView = {
-    ...base,
-    modelPath,
-    ...(parsed.app ? { app: parsed.app } : {}),
-    lanes: parsed.lanes,
-    processes: parsed.processes,
-    standalone: parsed.standalone,
-    problems: [...parsed.problems, ...wf.warnings].slice(0, 60),
-  };
-  try {
-    view.pins = await pinsAt(place, modelPath.replace(/process-model\.json$/, 'process-map.html'));
-    countPins(view.processes, view.pins);
-  } catch {
-    // no pins
+  if (raw !== undefined) {
+    const parsed = parseProcessModel(raw, wf);
+    Object.assign(view, { ...(parsed.app ? { app: parsed.app } : {}), lanes: parsed.lanes, processes: parsed.processes, standalone: parsed.standalone });
+    problems.push(...parsed.problems);
+    try {
+      view.pins = await pinsAt(place, modelPath!.replace(/process-model\.json$/, 'process-map.html'));
+      countPins(view.processes, view.pins);
+    } catch {
+      // no pins
+    }
   }
-  if (!commit) return { ...view, built: { ok: false, why: 'The project folder has no commit to read the app from' } };
-  try {
-    const cm = await modelOf(ctx).units.commit(floor.dir, commit);
-    if (!cm) return { ...view, built: { ok: false, why: 'The app’s model couldn’t be read at this commit (no .mpr, or this machine’s Node can’t read it)' } };
-    const named = view.processes.flatMap((p) => p.steps.flatMap((s) => s.actions));
-    const shorts = new Set(named.map(shortName));
-    const patterns = named.map(patternOf).filter((r): r is RegExp => !!r);
-    const wanted = (qn: string) => shorts.has(shortName(qn)) || shorts.has(qn) || patterns.some((r) => r.test(shortName(qn)));
-    view.roles = overlay(view.lanes, view.processes, await appFactsOf(cm, wanted));
-    if (!view.roles.length) view.problems.push('The app has no user roles (no project security): who can open what isn’t checked');
-    const unmatched = view.lanes.filter((l) => l.kind === 'role' && !l.userRole).map((l) => l.label);
-    if (unmatched.length && view.roles.length) view.problems.push(`No user role in the app is called ${unmatched.join(', ')}: name the lane like the role to check who can open what`);
-    view.built = { ok: true };
-  } catch (err) {
-    view.built = { ok: false, why: `Couldn’t read the app’s model: ${(err as Error).message.slice(0, 200)}` };
+  view.problems = [...problems, ...wf.warnings].slice(0, 60);
+  const wireframes: WireframesView = { where, ...(commit ? { commit } : {}), ...(wfDir ? { dir: wfDir } : {}), cards: [], noWireframe: [], roles: [], built: { ok: false, why: '' }, problems: [...wf.warnings] };
+  let app: AppFacts | undefined;
+  let why = '';
+  if (!commit) why = 'The project folder has no commit to read the app from';
+  else
+    try {
+      const cm = await modelOf(ctx).units.commit(floor.dir, commit);
+      if (!cm) why = 'The app’s model couldn’t be read at this commit (no .mpr, or this machine’s Node can’t read it)';
+      else {
+        const flowNames = view.processes.flatMap((p) => p.steps.flatMap((s) => s.actions));
+        const shorts = new Set(flowNames.map(shortName));
+        const patterns = flowNames.map(patternOf).filter((r): r is RegExp => !!r);
+        const wanted = (qn: string) => shorts.has(shortName(qn)) || shorts.has(qn) || patterns.some((r) => r.test(shortName(qn)));
+        app = await appFactsOf(cm, wanted);
+      }
+    } catch (err) {
+      why = `Couldn’t read the app’s model: ${(err as Error).message.slice(0, 200)}`;
+    }
+  if (app) {
+    view.roles = overlay(view.lanes, view.processes, app);
+    if (view.processes.length) {
+      if (!view.roles.length) view.problems.push('The app has no user roles (no project security): who can open what isn’t checked');
+      const unmatched = view.lanes.filter((l) => l.kind === 'role' && !l.userRole).map((l) => l.label);
+      if (unmatched.length && view.roles.length) view.problems.push(`No user role in the app is called ${unmatched.join(', ')}: name the lane like the role to check who can open what`);
+    }
+    if (raw !== undefined) view.built = { ok: true };
+    wireframes.built = { ok: true };
+    wireframes.roles = [...app.userRoles.keys()];
+  } else {
+    if (raw !== undefined) view.built = { ok: false, why };
+    wireframes.built = { ok: false, why };
   }
-  return view;
+  Object.assign(wireframes, wireframeCards(wf, view.lanes, view.processes, app));
+  return { view, wireframes };
 }
