@@ -221,6 +221,7 @@ export const routes: readonly Route[] = [
   deliverableRoutes.deliverables,
   processMapRoutes.pins,
   processesRoutes.view,
+  processesRoutes.wireframes,
   progressRoutes.view,
   progressRoutes.acceptance,
   progressRoutes.draft,

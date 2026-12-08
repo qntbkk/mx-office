@@ -4,7 +4,7 @@
 // it or a microflow it names is missing; a system step by its microflows the same way. Per user role, the pages
 // it may open that sit on no step. Pure over plain maps, so the tests hand it plain objects.
 
-import type { ProcLane, ProcProcess, ProcStep, RoleReach } from '../../shared/processes.js';
+import type { ProcLane, ProcProcess, ProcStep, RoleReach, WireframeCard, WireframeIndex } from '../../shared/processes.js';
 import { shortName } from '../../shared/processes.js';
 
 /** What the overlay needs to know of the app at a commit. */
@@ -118,4 +118,51 @@ export function overlay(lanes: ProcLane[], processes: ProcProcess[], app: AppFac
     roles.push({ role, unplaced });
   }
   return roles;
+}
+
+const MAX_NO_WIREFRAME = 300;
+const moduleOf = (qn: string) => (qn.includes('.') ? qn.slice(0, qn.indexOf('.')) : '');
+
+/**
+ * The Design gallery's wireframes: each wireframe beside the app's page it is of (by its key, its PAGE-MAP rows and
+ * the steps it is the screen of), matched when the page is there and every role lane that shows it may open it,
+ * differs when one may not, not built when the page isn't there; unchecked when the app couldn't be read. The app's
+ * own pages no wireframe is of. Lanes must have been matched (overlay) first for role checks.
+ */
+export function wireframeCards(wf: WireframeIndex, lanes: ProcLane[], processes: ProcProcess[], app: AppFacts | undefined): { cards: WireframeCard[]; noWireframe: string[] } {
+  const findPage = app ? finder(app.pages.keys()) : undefined;
+  const byLane = new Map(lanes.map((l) => [l.id, l]));
+  const matched = new Set<string>();
+  const cards: WireframeCard[] = [];
+  for (const [key, path] of wf.keys) {
+    const names = wf.names.get(path) ?? [key];
+    const steps = processes.flatMap((p) => p.steps.filter((s) => s.wireframe === path).map((s) => ({ p, s })));
+    let page: string | undefined;
+    if (findPage) for (const n of [...steps.map((x) => x.s.built?.page), ...names, ...steps.map((x) => x.s.page)]) if (!page && n) page = findPage(n);
+    const notes: string[] = [];
+    let roles: string[] = [];
+    if (app && page) {
+      matched.add(page);
+      const allowed = app.pages.get(page) ?? [];
+      roles = [...app.userRoles].filter(([, m]) => can(allowed, m)).map(([r]) => r);
+      for (const { p, s } of steps) {
+        const role = byLane.get(s.lane)?.userRole;
+        const note = `${role} can’t open it, but shows it in ${p.title} (${s.title})`;
+        if (role && !roles.includes(role) && !notes.includes(note)) notes.push(note);
+      }
+    }
+    const state: WireframeCard['state'] = !app ? 'unchecked' : !page ? 'not-built' : notes.length ? 'differs' : 'matches';
+    cards.push({
+      path,
+      key,
+      ...(page ? { page } : {}),
+      module: page ? moduleOf(page) : moduleOf(names.find((n) => n.includes('.')) ?? ''),
+      state,
+      notes,
+      roles,
+      steps: steps.map(({ p, s }) => ({ process: p.id, processTitle: p.title, step: s.id, title: s.title })),
+    });
+  }
+  const noWireframe = app ? [...app.pages.keys()].filter((qn) => !matched.has(qn) && !app.addons.has(moduleOf(qn))).sort().slice(0, MAX_NO_WIREFRAME) : [];
+  return { cards, noWireframe };
 }

@@ -110,6 +110,8 @@ export interface WireframeIndex {
   resolve(page: string | undefined): string | undefined;
   /** Every wireframe's key (data-mx-page or file stem) → path. */
   keys: Map<string, string>;
+  /** Every wireframe's path → the page names that point at it (its key, and PAGE-MAP rows). */
+  names: Map<string, string[]>;
   warnings: string[];
 }
 
@@ -133,6 +135,7 @@ export function wireframeIndex(files: readonly WireframeFile[], pageMapTsv?: str
   const short = new Map<string, string>(); // short name -> key
   const mapped = new Map<string, string>(); // PAGE-MAP name -> key
   const warnings: string[] = [];
+  const names = new Map<string, string[]>(); // path -> page names
   for (const f of files) {
     const bodyTag = (f.head.match(/<body\b[^>]*>/i) ?? [''])[0];
     const htmlTag = (f.head.match(/<html\b[^>]*>/i) ?? [''])[0];
@@ -141,6 +144,7 @@ export function wireframeIndex(files: readonly WireframeFile[], pageMapTsv?: str
     const key = named || stem;
     const sh = key.includes('.') ? shortName(key) : key;
     wf.set(key, f.path);
+    names.set(f.path, [key]);
     short.set(sh, key);
     if (named) strong.add(sh);
     if (!short.has(stem)) short.set(stem, key);
@@ -157,6 +161,8 @@ export function wireframeIndex(files: readonly WireframeFile[], pageMapTsv?: str
         continue;
       }
       for (const nm of [c[0], shortName(c[0])]) if (!strong.has(nm)) (short.set(nm, k), mapped.set(nm, k));
+      const p = wf.get(k)!;
+      if (!names.get(p)!.includes(c[0])) names.get(p)!.push(c[0]);
     }
   }
   const keyOf = (p: string): string | undefined => mapped.get(p) ?? (wf.has(p) ? p : undefined) ?? short.get(p) ?? short.get(shortName(p));
@@ -167,6 +173,7 @@ export function wireframeIndex(files: readonly WireframeFile[], pageMapTsv?: str
       return k ? wf.get(k) : undefined;
     },
     keys: wf,
+    names,
     warnings,
   };
 }
@@ -385,4 +392,68 @@ export function rowsOf(p: ProcProcess): Map<string, number> {
     rows.set(s.id, r);
   }
   return rows;
+}
+
+// ---------- the Design gallery's wireframes ----------
+
+/** Where wireframes are when no process model names a folder (the flat layout first). */
+export const WIREFRAME_DIRS = ['design/wireframes', 'analysis/*/design/wireframes'] as const;
+
+/** A wireframe against the app at the same commit, by structure: is its page there, may its roles open it. */
+export type WireframeState = 'matches' | 'differs' | 'not-built' | 'unchecked';
+
+export interface WireframeStepRef {
+  process: string;
+  processTitle: string;
+  step: string;
+  title: string;
+}
+
+export interface WireframeCard {
+  /** Its path in the repository. */
+  path: string;
+  /** Its key: data-mx-page, else the file stem. */
+  key: string;
+  /** The app's page it is of (a qualified name), when the app has it. */
+  page?: string;
+  /** The module it is grouped under: its page's, else its key's, else empty. */
+  module: string;
+  state: WireframeState;
+  /** Why it differs, in words. */
+  notes: string[];
+  /** User roles that may open its page. */
+  roles: string[];
+  /** Process steps it is the screen of. */
+  steps: WireframeStepRef[];
+}
+
+export interface WireframesView {
+  commit?: string;
+  where: string;
+  /** The wireframes folder read, when there is one. */
+  dir?: string;
+  cards: WireframeCard[];
+  /** The app's own pages (no Marketplace module) that no wireframe is of. */
+  noWireframe: string[];
+  /** The app's user roles, for the role filter. */
+  roles: string[];
+  built: { ok: true } | { ok: false; why: string };
+  problems: string[];
+}
+
+export const WIREFRAME_STATE_WORDS: Record<WireframeState, string> = { matches: 'Matches', differs: 'Differs', 'not-built': 'Not built', unchecked: 'Not checked' };
+
+export function wireframeCounts(cards: readonly WireframeCard[]): Record<WireframeState, number> & { total: number } {
+  const c = { matches: 0, differs: 0, 'not-built': 0, unchecked: 0, total: cards.length };
+  for (const x of cards) c[x.state]++;
+  return c;
+}
+
+/** Cards by module, modules A–Z with the ungrouped last; cards by key within. */
+export function byModule(cards: readonly WireframeCard[]): [string, WireframeCard[]][] {
+  const m = new Map<string, WireframeCard[]>();
+  for (const c of cards) m.set(c.module, [...(m.get(c.module) ?? []), c]);
+  return [...m]
+    .sort(([a], [b]) => (a ? (b ? a.localeCompare(b) : -1) : 1))
+    .map(([k, v]): [string, WireframeCard[]] => [k, [...v].sort((x, y) => x.key.localeCompare(y.key))]);
 }

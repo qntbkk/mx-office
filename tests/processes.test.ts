@@ -3,15 +3,15 @@
 // page → wireframe rule (data-mx-page, PAGE-MAP.tsv, file stem, short names), the rows a process is laid out in,
 // the built overlay (built, planned, differs: a missing page or microflow, a role that can't open or run it,
 // wildcard microflow names, lanes matched to user roles, pages a role reaches on no step, add-ons left out), and
-// the app's facts read from a made-up MPR v2 project in git. A neutral example app; no mxcli, no network.
+// the Design gallery's wireframe cards, and the app's facts read from a made-up MPR v2 project in git. A neutral example app; no mxcli, no network.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { builtCounts, parseProcessModel, processesOfLane, rowsOf, wireframeIndex, wireframesDirOf } from '../src/shared/processes.js';
-import { overlay, patternOf, type AppFacts } from '../src/server/processes/built.js';
+import { builtCounts, byModule, parseProcessModel, processesOfLane, rowsOf, wireframeCounts, wireframeIndex, wireframesDirOf } from '../src/shared/processes.js';
+import { overlay, patternOf, wireframeCards, type AppFacts } from '../src/server/processes/built.js';
 import { appFactsOf } from '../src/server/processes/index.js';
 import { ModelUnits } from '../src/server/model/units.js';
 import { stopExecWorker } from '../src/server/offloop/exec.js';
@@ -171,6 +171,34 @@ test('built: a microflow found but the page missing is differs; a missing microf
   assert.equal(a.built!.state, 'differs');
   assert.equal(b.built!.state, 'differs');
   assert.deepEqual(b.built!.notes, ['Microflow ACT_Nope isn’t in the app']);
+});
+
+test('wireframe cards: matches, differs (a lane’s role can’t open it), not built, by module, pages with no wireframe', () => {
+  const ix = wireframeIndex(WF, TSV);
+  assert.deepEqual(ix.names.get('design/wireframes/desk-checkin.html'), ['desk-checkin', 'Visits.Desk_CheckIn']);
+  const m = parseProcessModel(MODEL, ix);
+  const app = facts();
+  overlay(m.lanes, m.processes, app);
+  const { cards, noWireframe } = wireframeCards(ix, m.lanes, m.processes, app);
+  const by = Object.fromEntries(cards.map((c) => [c.key, c]));
+  assert.equal(by['Visits.Visit_New'].state, 'matches');
+  assert.equal(by['Visits.Visit_New'].page, 'Visits.Visit_New');
+  assert.deepEqual(by['Visits.Visit_New'].roles, ['Host']);
+  assert.deepEqual(by['Visits.Visit_New'].steps, [{ process: 'register', processTitle: 'Register a visit', step: 'r1', title: 'r1' }]);
+  assert.equal(by['desk-checkin'].state, 'differs', 'found through PAGE-MAP; the Reception Desk lane shows it but can’t open it');
+  assert.deepEqual(by['desk-checkin'].notes, ['ReceptionDesk can’t open it, but shows it in Register a visit (r4)']);
+  assert.equal(by['desk-checkin'].module, 'Visits');
+  assert.equal(by.badge.state, 'not-built');
+  assert.equal(by.badge.module, '', 'no page and a key with no module');
+  assert.deepEqual(noWireframe, ['Visits.Desk_Home', 'Visits.Host_Settings'], 'Marketplace pages left out');
+  assert.deepEqual(wireframeCounts(cards), { matches: 2, differs: 1, 'not-built': 1, unchecked: 0, total: 4 });
+  assert.deepEqual(byModule(cards).map(([k, v]) => [k, v.length]), [['Visits', 3], ['', 1]]);
+  // Without a process model, and without the app: every wireframe, unchecked.
+  const bare = wireframeCards(ix, [], [], undefined);
+  assert.deepEqual(bare.cards.map((c) => c.state), ['unchecked', 'unchecked', 'unchecked', 'unchecked']);
+  assert.deepEqual(bare.noWireframe, []);
+  const noModel = wireframeCards(ix, [], [], facts());
+  assert.equal(noModel.cards.find((c) => c.key === 'desk-checkin')!.state, 'matches', 'no lane shows it, so no role is expected to open it');
 });
 
 const SKIP = !(await hasSqlite()) && 'no node:sqlite';

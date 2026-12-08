@@ -56,6 +56,11 @@ export function processesTab(container: HTMLElement): TabHooks {
   let step: string | undefined;
   let show: Show = 'both';
   let fit = true;
+  // A link from elsewhere (the Design gallery's wireframes) names a process and a step: shown once, on that step.
+  let linked = (() => {
+    const q = new URLSearchParams(location.search);
+    return q.get('proc') ? { proc: q.get('proc')!, step: q.get('step') ?? undefined } : undefined;
+  })();
 
   async function load() {
     const floor = store.floor;
@@ -77,6 +82,16 @@ export function processesTab(container: HTMLElement): TabHooks {
   /** Keeps the role, process and step picked when they still exist, else the first. */
   function pick() {
     if (!view) return;
+    if (linked) {
+      const p = view.processes.find((x) => x.id === linked!.proc);
+      const s = p?.steps.find((x) => x.id === linked!.step);
+      if (p) {
+        lane = s && view.lanes.some((l) => l.id === s.lane && l.kind === 'role') ? s.lane : '*';
+        proc = p.id;
+        step = s?.id;
+      }
+      linked = undefined;
+    }
     const roleLanes = view.lanes.filter((l) => l.kind === 'role');
     if (lane !== '*' && !roleLanes.some((l) => l.id === lane)) lane = roleLanes[0]?.id ?? '*';
     const procs = procsHere();

@@ -1,0 +1,37 @@
+/* The Design gallery's Wireframes section (wireframes.ts): totals, filters, a card per wireframe (the wireframe beside its built page) grouped by module. Theme tokens only. */
+.dg-switch { display: inline-flex; align-self: flex-start; border: 1px solid var(--rule-strong, var(--line)); border-radius: var(--radius, 4px); overflow: hidden; }
+.dg-switch button, .dgw-seg button { border: 0; border-left: 1px solid var(--line); background: var(--card); color: var(--ink); padding: 0 12px; height: 32px; font: inherit; font-size: 13.5px; cursor: pointer; }
+.dg-switch button:first-child, .dgw-seg button:first-child { border-left: 0; }
+.dg-switch button.on, .dgw-seg button.on { background: var(--accent-soft); font-weight: 600; }
+.dgw-totals { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; font-size: 13.5px; }
+.dgw-problem { margin: 0; font-size: 12.5px; color: var(--warn-ink, var(--warn)); }
+.dgw-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; font-size: 13px; }
+.dgw-filters select { font: inherit; padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--ink); }
+.dgw-seg { display: inline-flex; border: 1px solid var(--rule-strong, var(--line)); border-radius: var(--radius, 4px); overflow: hidden; }
+.dgw-seg button { height: 30px; font-size: 13px; padding: 0 11px; }
+.dgw-badge { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 10px; font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+.dgw-b-matches { background: var(--good-soft); color: var(--good-ink, var(--good)); }
+.dgw-b-differs { background: var(--warn-soft); color: var(--warn-ink, var(--warn)); }
+.dgw-b-not-built { background: var(--neutral-soft, var(--paper-2)); color: var(--ink-2); border: 1px dashed var(--rule-strong, var(--line)); }
+.dgw-b-unchecked { background: var(--paper-2); color: var(--muted); }
+.dgw-mod { margin: 10px 0 0; font-size: 13px; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.dgw-mod small { font-weight: 400; }
+.dgw-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 520px), 1fr)); gap: 12px; }
+.dgw-card { display: flex; gap: 12px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); min-width: 0; }
+.dgw-card[data-state='not-built'] { border-style: dashed; }
+.dgw-card[data-state='differs'] { border-color: var(--warn); }
+.dgw-thumb { position: relative; flex: none; padding: 0; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; background: #fff; cursor: zoom-in; }
+.dgw-card[data-state='not-built'] .dgw-thumb { opacity: .75; }
+.dgw-frame { position: absolute; left: 0; top: 0; border: 0; transform-origin: 0 0; pointer-events: none; }
+.dgw-side { display: flex; flex-direction: column; gap: 6px; min-width: 0; flex: 1; font-size: 13px; }
+.dgw-title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.dgw-title strong { font-size: 14px; overflow-wrap: anywhere; }
+.dgw-kv { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 3px 8px; margin: 0; }
+.dgw-kv dt { color: var(--muted); }
+.dgw-kv dd { margin: 0; overflow-wrap: anywhere; }
+.dgw-note { margin: 0; padding-left: 8px; border-left: 3px solid var(--warn); font-size: 12.5px; }
+.dgw-steps { margin: 0; font-size: 12.5px; color: var(--ink-2); }
+.dgw-more { display: flex; justify-content: center; }
+.dgw-none summary { cursor: pointer; font-size: 13.5px; }
+.dgw-none ul { columns: 3 220px; margin: 6px 0 0; padding-left: 18px; font-size: 12.5px; }
+@media (max-width: 600px) { .dgw-card { flex-direction: column; } .dgw-thumb { width: 100% !important; } }

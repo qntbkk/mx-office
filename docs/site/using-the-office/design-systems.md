@@ -82,7 +82,22 @@ If a step fails (a pre-commit hook refuses the commit, the push is rejected…),
 
 ## The Design gallery
 
-**Project Management › Design gallery** (`/lite?tab=design`) shows:
+**Project Management › Design gallery** (`/lite?tab=design`) has two parts, **Wireframes** first and **Design system**.
+
+### Wireframes
+
+![Wireframes in the Design gallery](../images/design-wireframes.png)
+
+Every wireframe of the project (the toolkit's `design/wireframes/*.html`, or the folder the [process map](processes.md) names) beside the app's page it is of, grouped by module, read from main and checked against the app's model at the same commit:
+
+- a wireframe is matched to a page by the toolkit's rule: its `data-mx-page`, else `PAGE-MAP.tsv` beside it, else its file name;
+- **Matches**: the page is in the app, and every role lane of the process map that shows it may open it;
+- **Differs**: the page is there, but a role that shows it in a process can't open it (the card says which process and step);
+- **Not built**: no page of that name in the app yet. Panels and alternative versions with no page of their own show here too.
+
+The check is by structure, not by what is on the page. Filter by **role** (the wireframes a user role may open) and by state. Each card links to its page in the Model tab and to the process steps it is the screen of (in [Processes](processes.md)); click the wireframe to open it full size. Under the cards: the app's own pages (Marketplace modules left out) that no wireframe is of. Without a process map the wireframes are still shown and checked; when the app's model can't be read they are shown unchecked.
+
+### Design system
 
 - what the project adopted (version, digest, starting point), a ✋ proposal waiting, an adoption under way (a candidate on its branch, not merged yet, or failed at a step, with **Retry** and **Discard**), or the client's **default** version when the project isn't on it (**Propose adoption**, or **Propose v&lt;n&gt;** for a project bound to an older one). Only the client's default can be proposed here: the gallery has no way to pick another approved version (the New project wizard's **Choose another** does);
 - the five **administration patterns**: list with search and results, details, validated form, approval and status, and empty, loading and error states. Each has a stable id and version (`forms.validated@1`), when to use it, its required states (click a state to see how it shows in Atlas), its constraints and a Mendix reference in stock Atlas classes, checked with `mxcli check -p` on Studio Pro 11.12.4;
