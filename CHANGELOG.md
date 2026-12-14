@@ -6,6 +6,10 @@ next one. Each entry says what you'll notice, then anything to know. Commit hash
 
 ## Unreleased
 
+Nothing waiting yet.
+
+## 2026-12-14 · release 88 (`e47c597`)
+
 - **🤖 Fewer permission prompts at Autonomous**: a project at autonomy level 4 now starts its Claude agents with allow rules for routine shell commands (reading and editing files, Python and Node scripts, the pinned toolkit's scripts, git add and commit), and their Playbook says how to write commands the rules match. Commands that leave the machine or throw work away (git push, rm, git reset) still ask, and so does anything your own Claude Code settings always ask about. Agents already at work pick it up when they next start or resume. See [Autonomy](/docs/teams-and-agents/autonomy#routine-commands-at-autonomous).
 - **🔀 Processes for apps without a process map**: the Processes tab now derives them from the app's navigation, marked *Derived from the app*: per menu item (and the home pages), the screens it opens and the screens they lead to, with the microflows that open the next screen, per user role, each screen on its wireframe. It says what it is not (no decisions or handoffs between roles) and offers **Ask the Chief Analyst to draw the process map**. See [Processes](/docs/using-the-office/processes#derived-from-the-app).
 - **🎨 Wireframes in the Design gallery**: its new first part shows every wireframe of the project beside the app's page it is of, grouped by module and marked **Matches**, **Differs** (a role that shows it in a process can't open it) or **Not built**, with filters by role and state, totals, the app's pages with no wireframe, and links to the Model tab and to the step in Processes. Works without a process map too. See [Design systems](/docs/using-the-office/design-systems#wireframes).
