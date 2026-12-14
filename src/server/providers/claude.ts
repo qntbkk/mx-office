@@ -24,6 +24,9 @@ import { approveApiKey, claudeConfigFile, seedTestClaudeConfig, trustFloor } fro
 import { claudeGatewayAllowed, tokensWithheld } from '../testcreds.js';
 import { officeClaudeKey } from '../claude-auth/source.js';
 import type { ProviderAdapter } from './types.js';
+import { routineAllowRules, routineAllowed } from '../../shared/roster/routine-commands.js';
+import { pinsDir } from '../toolkit-pin/pins.js';
+import { toolkitDir } from '../connections/store.js';
 
 /**
  * A hook finding the office restarting (its workers keep running through that) retries, once a
@@ -43,6 +46,8 @@ interface ClaudeSetup {
   floorDir: string;
   /** Its --settings: the office's hooks. */
   settings: string;
+  /** The same with the routine commands allowed too, for a project at the Autonomous level (shared/roster/routine-commands.ts). */
+  routineSettings: string;
   /** Its --mcp-config: the office's MCP server. */
   mcp?: string;
   /** A test office running real agents (testcreds.ts claudeGatewayAllowed): the Claude config folder of its own its workers use. */
@@ -110,7 +115,19 @@ process.stdin.on('end', () => {
   // Looking at the office's workers doesn't need anyone's say-so; hiring and sending home still asks.
   const permissions = { allow: MCP_ALLOWED };
   writeFileSync(settingsPath, JSON.stringify({ hooks, permissions }, null, 2), { mode: 0o600 });
+  // At the Autonomous level its agents also run routine commands without asking: deny and ask rules still win.
+  const routine = { allow: [...MCP_ALLOWED, ...routineAllowRules(safePinsDir())] };
+  writeFileSync(routinePath(dataDir), JSON.stringify({ hooks, permissions: routine }, null, 2), { mode: 0o600 });
   return settingsPath;
+}
+
+const routinePath = (dataDir: string) => path.join(dataDir, 'claude-hooks-routine.json');
+function safePinsDir(): string | undefined {
+  try {
+    return pinsDir(toolkitDir());
+  } catch {
+    return undefined;
+  }
 }
 
 function describeTool(payload: any): string {
@@ -272,11 +289,12 @@ export const claude: ProviderAdapter<undefined, ClaudeSetup> = {
   prepare: ({ dir, dataDir, mcpScript }) => ({
     floorDir: dir,
     settings: writeHookSettings(dataDir),
+    routineSettings: routinePath(dataDir),
     mcp: mcpScript ? writeClaudeMcpConfig(dataDir, mcpScript) : undefined,
     testClaudeDir: tokensWithheld() && claudeGatewayAllowed() ? path.join(dataDir, 'claude-config') : undefined,
   }),
-  launch({ h: { info }, args, prompt, resumeSessionId, station, setup }) {
-    args.unshift('--settings', setup.settings);
+  launch({ h: { info }, args, prompt, resumeSessionId, station, autonomy, setup }) {
+    args.unshift('--settings', routineAllowed(autonomy) && station !== 'queue' ? setup.routineSettings : setup.settings);
     // The office's MCP server: its workers, to list, hire, send home and tell (see office-workers.ts).
     // Ahead of --settings, which ends the list --mcp-config takes.
     if (setup.mcp) args.unshift('--mcp-config', setup.mcp);

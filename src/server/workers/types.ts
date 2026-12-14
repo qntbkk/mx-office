@@ -8,6 +8,7 @@ import type { UsageTracker } from '../usage.js';
 import type { Worktrees } from '../worktrees.js';
 import type { HeadlessTerminal } from './terminal.js';
 import type { AgentSeat } from './git-identity.js';
+import type { AutonomyLevel } from '../../shared/roster/autonomy.js';
 
 export type Worktree = NonNullable<WorkerInfo['worktree']>;
 
@@ -124,6 +125,8 @@ export interface TeamHooks {
   openAsks(workerId: string): string[];
   /** The team seat a worker holds (or is being hired into), for its commits' author (git-identity.ts). */
   gitAs?(info: WorkerInfo): AgentSeat | undefined;
+  /** The project's autonomy level, for what its agents may run without asking (shared/roster/routine-commands.ts). */
+  autonomy?(info: WorkerInfo): AutonomyLevel | undefined;
 }
 
 export const NO_TEAM: TeamHooks = { quietDone: () => false, openAsks: () => [] };

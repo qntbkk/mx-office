@@ -4,6 +4,7 @@
 import type { AgentProvider } from '../../shared/providers.js';
 import type { StationKind } from '../../shared/layout.js';
 import type { WorkerHandle } from '../workers/types.js';
+import type { AutonomyLevel } from '../../shared/roster/autonomy.js';
 
 /** What a provider is set up with on one floor (see ProviderAdapter.prepare). */
 export interface ProviderFloor {
@@ -31,6 +32,8 @@ export interface LaunchInput<S, P> {
   resumeSessionId?: string;
   /** The board it stands by, for a board agent. */
   station?: StationKind;
+  /** Its project's autonomy level, when the project has a team (shared/roster/routine-commands.ts). */
+  autonomy?: AutonomyLevel;
   /** The folder it runs in: its worktree, its workspace, or the project itself. */
   cwd: string;
   /** What prepare set up on this floor. */

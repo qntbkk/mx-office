@@ -29,6 +29,25 @@ An escalation that your level wouldn't stop for becomes an **FYI**. It is kept a
 - Default **gates** of skills change with the level. For example, benching a subagent is *ask* at level 1, *propose* at 2, *tell* at 3 and *FYI* at 4. See [Skills and gates](../automation/skills.md).
 - The project's **daily cost cap** is the one set for the new level. See [Models and costs](models-and-costs.md).
 - At **3 Delegated** and **4 Autonomous**, a team member's finished turn no longer puts a **✅ Review** in Needs you, dings or sends a desktop notification: the team works on its own there, and what needs you comes as an escalation. Its card still shows it done. See [Quiet turns](../concepts/workers-and-worktrees.md#quiet-turns).
+- At **4 Autonomous**, the project's Claude agents also run **routine shell commands** without a permission prompt (see below).
+
+## Routine commands at Autonomous
+
+The level decides which *decisions* need you. Which *commands* an agent may run is Claude Code's own permission check, so below level 4 an agent in auto mode still stops at a permission prompt for commands it can't judge.
+
+At **4 Autonomous**, the office starts the project's Claude agents with allow rules for routine work:
+
+- reading and looking around: `ls`, `cat`, `grep`, `find`, `jq`, `diff` and the like;
+- changing files: `sed`, `mkdir`, `cp`, `mv`, `touch`, `tee`;
+- scripts: `py`, `python`, `node`, `npx tsx`;
+- the pinned toolkit's scripts (`<toolkit>-pins/*/bin/*.sh`) and the office's own `office-workers` and `office-queue`;
+- git that stays on the machine: `git status`, `diff`, `log`, `show`, `add`, `commit`, `mv`.
+
+Commands that leave the machine or throw work away are not on the list (`git push`, `rm`, `git reset`, `git clean`, `gh`, `curl`). Claude Code checks deny and *ask* rules before allow rules, so anything the project's `.claude/settings.json` or your own `~/.claude/settings.json` denies or always asks about still does. Scripts can do anything their language can: choose Autonomous only for a project whose agents you trust with that. The board's queue agent never gets the rules.
+
+A rule only matches a command that starts with it, and each part of a chained command is checked on its own. The agents' Playbook at level 4 says so: call a toolkit script by its full path, never through a variable; write files with the Write and Edit tools rather than heredocs; leave out `export …;` chains.
+
+The rules apply from the next time an agent starts or resumes. Moving a project to level 4 doesn't restart agents already at work.
 
 ## How the level was set, and changing it
 
