@@ -177,6 +177,7 @@ export async function openFloors(ctx: Ctx, hookPort: number): Promise<FloorsOpen
       quietDone: (floor, info) => rosterOf(ctx).routineTurn(floor.id, info.id),
       openAsks: (floor, id) => rosterOf(ctx).openAsks(floor.id, id),
       gitAs: (floor, info) => rosterSeat(rosterOf(ctx), floor.id, info),
+      autonomy: (floor) => rosterOf(ctx).data(floor.id).settings.autonomy,
       subagentBusy: (floor) => subagentBusy(rosterOf(ctx).data(floor.id)),
     },
     floor: (id) => floors.get(id),

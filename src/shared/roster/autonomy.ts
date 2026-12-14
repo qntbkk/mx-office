@@ -6,6 +6,8 @@
 // The Project Manager always has the final say: a level only decides what is *asked*, never what
 // they may veto. Pure: the browser imports it too.
 
+import { routineBrief } from './routine-commands.js';
+
 export type AutonomyLevel = 1 | 2 | 3 | 4;
 export const DEFAULT_AUTONOMY: AutonomyLevel = 2;
 
@@ -80,7 +82,10 @@ export function autonomyBrief(level: AutonomyLevel): string {
     `Needs the Project Manager's approval: ${a.approves.map((k) => DECISION_LABEL[k]).join('; ')}.`,
     may.length ? `You may decide without asking: ${may.join('; ')}.` : 'You may decide nothing on your own: propose everything.',
     `Anything that needs ${HUMAN_FULL} goes under "### Proposals" in your team journal (it reaches them at the next standup, summarised by the Project Coordinator); never act on it before it is approved. What can't wait for the standup is an escalation (see the review protocol in your Playbook). The Project Manager always has the final say.`,
-  ].join('\n');
+    routineBrief(level),
+  ]
+    .filter(Boolean)
+    .join('\n');
 }
 
 /**

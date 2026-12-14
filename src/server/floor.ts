@@ -12,6 +12,7 @@ import { agentProviders, configuredProvider } from './agents.js';
 import { WorkerManager, workedMs, type HookEnv, type RunAs } from './workers.js';
 import { GitHub, MergeWatch } from './github.js';
 import type { GhAs } from './signins.js';
+import type { AutonomyLevel } from '../shared/roster/autonomy.js';
 import { TaskQueue } from './queue.js';
 import { Changes } from './changes.js';
 import { FloorPlanStore } from './floorplan.js';
@@ -89,6 +90,8 @@ export interface FloorTeam {
   openAsks(floor: Floor, workerId: string): string[];
   /** The seat a worker holds (or is being hired into), for its commits' author (roster/git-identity.ts). */
   gitAs?(floor: Floor, info: WorkerInfo): AgentSeat | undefined;
+  /** The project's autonomy level, when it has a team: at Autonomous its agents run routine commands without asking (shared/roster/routine-commands.ts). */
+  autonomy?(floor: Floor): AutonomyLevel | undefined;
   /** The workers whose subagents are at work now: they count as working (roster/subagent-busy.ts). */
   subagentBusy?(floor: Floor): ReadonlySet<string>;
 }
@@ -228,7 +231,7 @@ export class Floor {
     );
     this.workers.wing = () => this.plan.wing;
     const team = ctx.team;
-    if (team) this.workers.team = { quietDone: (info) => team.quietDone(this, info), openAsks: (id) => team.openAsks(this, id), gitAs: (info) => team.gitAs?.(this, info) };
+    if (team) this.workers.team = { quietDone: (info) => team.quietDone(this, info), openAsks: (id) => team.openAsks(this, id), gitAs: (info) => team.gitAs?.(this, info), autonomy: () => team.autonomy?.(this) };
 
     this.github = new GitHub(
       def.dir,
