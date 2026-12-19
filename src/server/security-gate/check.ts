@@ -56,8 +56,8 @@ export function pickForCheck(mpr: string, floorEnv: Record<string, string>, pick
   return exists(sp) ? { ...p, path: sp, source: 'studio-pro', skipped: [...p.skipped, `the office's MXBUILD_PATH (${p.path}) is not Mendix ${p.version}, the project's version`] } : p;
 }
 
-/** Heavy: one mx check at a time across the office. */
-const heavy = new Limiter(1);
+/** Heavy: one mx check at a time across the office (the Marketplace's check after a module install joins it: marketplace/index.ts). */
+export const heavy = new Limiter(1);
 
 const lastWords = (o: MxOut) =>
   stripNoise(`${o.stderr}\n${o.stdout}`)

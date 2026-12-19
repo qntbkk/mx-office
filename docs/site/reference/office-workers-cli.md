@@ -164,13 +164,15 @@ office-workers screenshot design/wireframes/home.html design/storyboard/01-home.
 For a widget or module from the Mendix Marketplace (mxcli says `MDL-WIDGET25 "… package not in widgets/"`, or the design needs one). The agent never downloads or installs it and never needs a token:
 
 ```bash
-office-marketplace add --id 235351 --kind widget --version 2.5.1 \
-  --name com.mendix.widget.web.FileUploader --why "receipt upload on the expense form"
+office-marketplace add --id 235351 --kind module --name FileUploader \
+  --why "receipt upload on the expense form"
 ```
 
-- `--id` is the number in the item's Marketplace URL; `--kind` is `widget` or `module`; `--version` defaults to the latest; `--name` is the package's own name (a widget id or package name, a module's name), which a package file is checked against.
+- `--id` is the number in the item's Marketplace URL; `--kind` is `widget` or `module`; `--version` defaults to the latest; `--name` is the package's own name (a module's name, a widget id or package name), which a package file is checked against.
+- The module name inside a package is often not the listing title: item 726 *Excel Exporter* is module `XLSReport`, and File Uploader (235351) is, from 2.6, module `FileUploader`, which brings its widget along. When the package says otherwise, the Project Manager confirms it as what it really is in one click and the office tells you the real name (and the corrected command): don't ask again.
 - The request goes to the Project Manager's Needs-you card. Once approved, the office downloads it with its own credential (or takes a package file the PM picked), checks it, commits it to the branch you asked from as the office and tells you. Asking again for the same item joins the open request.
-- Then `mxcli widget init -p <app>.mpr` (the package in `widgets/` alone still gives `MDL-WIDGET25`), `mxcli widget describe <name>`, and use it in MDL.
+- Then `mxcli widget init -p <app>.mpr` (the package in `widgets/` alone still gives `MDL-WIDGET25`; a module that brought widgets along needs it too), `mxcli widget describe <name>`, and use it in MDL.
+- `office-marketplace list` shows each request's state, and for one kept for the PM's confirm, what the package really is.
 
 See [Add from Marketplace](../using-the-office/marketplace.md).
 

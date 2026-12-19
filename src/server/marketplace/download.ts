@@ -5,7 +5,7 @@
 // mxcli can't fall back on a login stored in the machine user's ~/.mxcli, and the office's environment with
 // every GitHub, Mendix and Claude token taken out. What a child says is redacted before anyone sees it.
 
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { runCommand, type RunOptions, type RunResult } from '../wizard/run.js';
@@ -51,14 +51,20 @@ export const said = (r: RunResult, token?: string) => {
   return hide(r.tail.filter((l) => !/vibe-coded PoC/i.test(l)).slice(-3).join(' ').slice(0, 400)) || `mxcli exited with ${r.code}`;
 };
 
-/** Downloads item `id` at `version` (the latest without one) to `out`; the error in words, or undefined. */
-export async function download(c: MxcliCall, id: string, version: string | undefined, out: string): Promise<string | undefined> {
+/**
+ * Downloads item `id` at `version` (the latest without one) into the empty folder `dir`, under mxcli's own file
+ * name (the CDN's, which often carries the version: XLSReport-v8.3.3.mpk); the file's path, or the error in words.
+ */
+export async function download(c: MxcliCall, id: string, version: string | undefined, dir: string): Promise<{ file: string } | string> {
   if (!c.token) return 'no Mendix token';
   const run = c.run ?? runCommand;
   return withHome(async (home) => {
-    const args = ['marketplace', 'download', id, ...(version ? ['--version', version] : []), '-o', out];
-    const r = await run(c.mxcli, args, { cwd: c.cwd, env: childEnv(home, { MENDIX_PAT: c.token! }), timeoutMs: 180_000, allowFail: true });
-    return r.code === 0 ? undefined : downloadWhy(id, said(r, c.token));
+    // A folder (said with a trailing '/') keeps the download's own name.
+    const args = ['marketplace', 'download', id, ...(version ? ['--version', version] : []), '-o', `${dir.split(path.sep).join('/')}/`];
+    const r = await run(c.mxcli, args, { cwd: dir, env: childEnv(home, { MENDIX_PAT: c.token! }), timeoutMs: 180_000, allowFail: true });
+    if (r.code !== 0) return downloadWhy(id, said(r, c.token));
+    const got = (await readdir(dir).catch(() => [] as string[])).filter((f) => /\.mpk$/i.test(f));
+    return got.length ? { file: path.join(dir, got[0]) } : `mxcli said it downloaded item ${id}, but no .mpk is there`;
   });
 }
 
@@ -76,16 +82,38 @@ export function downloadWhy(id: string, said: string): string {
   return `mxcli couldn’t download it: ${said}`;
 }
 
-const pick = (o: Record<string, unknown>, keys: string[]): string | undefined => {
+/** The first of `keys` in `o` that holds a string, trimmed (a number said as one). */
+const pick = (o: Record<string, unknown> | undefined, keys: string[]): string | undefined => {
   for (const k of keys) {
-    const v = o[k];
+    const v = o?.[k];
     if (typeof v === 'string' && v.trim()) return v.trim().slice(0, 160);
-    if (v && typeof v === 'object' && typeof (v as { name?: unknown }).name === 'string') return String((v as { name: string }).name).slice(0, 160);
+    if (typeof v === 'number' && Number.isFinite(v)) return String(v);
   }
   return undefined;
 };
 
-/** The item's title, publisher and licence (`mxcli marketplace info <id> --json`), or nothing when it can't be read. */
+/**
+ * What `mxcli marketplace info <id> --json` says, read for the card. Its shape (mxcli's JSON names):
+ * { contentId, publisher, type, categories: [{name}], supportCategory, licenseUrl?, isPrivate,
+ *   latestVersion?: { name, versionId, versionNumber, minSupportedMendixVersion, publicationDate, releaseNotes? } },
+ * where latestVersion.name is the LISTING's title ("Excel Exporter"), never the package's own name, and the
+ * licence is only a link. A top-level name or licence string is taken first, should a later mxcli add one.
+ */
+export function readInfo(o: Record<string, unknown>): MarketplaceInfo | undefined {
+  const lv = o.latestVersion && typeof o.latestVersion === 'object' ? (o.latestVersion as Record<string, unknown>) : undefined;
+  const type = pick(o, ['type', 'contentType']) ?? '';
+  const info: MarketplaceInfo = {
+    title: pick(o, ['name', 'title', 'displayName']) ?? pick(lv, ['name', 'title']),
+    publisher: pick(o, ['publisher', 'vendor', 'author', 'company', 'supplier']),
+    licence: pick(o, ['license', 'licence', 'licenseType', 'licenseName', 'licenseUrl']),
+    latest: pick(lv, ['versionNumber', 'version']) ?? pick(o, ['latestVersion', 'versionNumber', 'version', 'latest']),
+    kind: /widget/i.test(type) ? 'widget' : /module/i.test(type) ? 'module' : undefined,
+  };
+  for (const k of Object.keys(info) as (keyof MarketplaceInfo)[]) if (info[k] === undefined) delete info[k];
+  return Object.values(info).some(Boolean) ? info : undefined;
+}
+
+/** The item's title, publisher, licence, latest version and kind (`mxcli marketplace info <id> --json`), or nothing when it can't be read. */
 export async function lookUp(c: MxcliCall, id: string): Promise<MarketplaceInfo | undefined> {
   if (!c.token) return undefined;
   const run = c.run ?? runCommand;
@@ -93,15 +121,9 @@ export async function lookUp(c: MxcliCall, id: string): Promise<MarketplaceInfo 
     return await withHome(async (home) => {
       const r = await run(c.mxcli, ['marketplace', 'info', id, '--json'], { cwd: c.cwd, env: childEnv(home, { MENDIX_PAT: c.token! }), timeoutMs: 30_000, allowFail: true });
       if (r.code !== 0) return undefined;
+      // mxcli's banner line comes first: the JSON starts at the first brace.
       const json = r.stdout.slice(r.stdout.indexOf('{'));
-      const o = JSON.parse(json) as Record<string, unknown>;
-      const info: MarketplaceInfo = {
-        title: pick(o, ['name', 'title', 'displayName']),
-        publisher: pick(o, ['publisher', 'vendor', 'author', 'company', 'supplier']),
-        licence: pick(o, ['license', 'licence', 'licenseType', 'licenseName']),
-        latest: pick(o, ['latestVersion', 'version', 'latest']),
-      };
-      return Object.values(info).some(Boolean) ? info : undefined;
+      return readInfo(JSON.parse(json) as Record<string, unknown>);
     });
   } catch {
     return undefined;

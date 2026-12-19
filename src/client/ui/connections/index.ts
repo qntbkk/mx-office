@@ -13,6 +13,7 @@ import { credentialCard, type Run } from './cards';
 import { pathsSection, sweepSection, toolsSection } from './extras';
 import { phoneAccessSection } from '../phone-access';
 import { claudeAuthSection } from '../claude-auth/section';
+import { marketplaceLibrarySection } from '../marketplace/library';
 
 export interface ConnectionsPanel {
   el: HTMLElement;
@@ -60,6 +61,8 @@ export function connectionsPanel(focus?: CredentialId | 'paths' | 'tools'): Conn
   const phone = phoneAccessSection();
   // 🔑 Claude for agents keeps its own state too (ui/claude-auth/).
   const claude = claudeAuthSection();
+  // 📦 The Marketplace package library keeps its own state too (ui/marketplace/library.ts).
+  const library = marketplaceLibrarySection();
   const paint = () => {
     if (!view) return;
     const v = view;
@@ -77,6 +80,7 @@ export function connectionsPanel(focus?: CredentialId | 'paths' | 'tools'): Conn
       phone,
       pathsSection(v, run),
       sweepSection(v, run),
+      library,
     );
     if (focus) requestAnimationFrame(() => el.querySelector(`#cx-${focus}`)?.scrollIntoView({ block: 'start' }));
     focus = undefined;

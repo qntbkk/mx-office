@@ -1,14 +1,15 @@
 // Tiny Mendix package files (.mpk, a zip) for the Marketplace tests: a widget with a package.xml and its
-// widget XML, a module with a modelerProject package.xml. Written with node:zlib (deflate) and zlib.crc32.
+// widget XML, a module with a modelerProject package.xml (and, when asked, bundled widget packages under
+// widgets/). Written with node:zlib (deflate) and zlib.crc32.
 import { crc32, deflateRawSync } from 'node:zlib';
 
-/** A zip of `files` (name → text), each entry deflated. */
-export function zip(files: Record<string, string>): Buffer {
+/** A zip of `files` (name → text or bytes), each entry deflated. */
+export function zip(files: Record<string, string | Buffer>): Buffer {
   const locals: Buffer[] = [];
   const central: Buffer[] = [];
   let offset = 0;
   for (const [name, text] of Object.entries(files)) {
-    const data = Buffer.from(text, 'utf8');
+    const data = typeof text === 'string' ? Buffer.from(text, 'utf8') : text;
     const comp = deflateRawSync(data);
     const n = Buffer.from(name, 'utf8');
     const crc = crc32(data);
@@ -53,10 +54,12 @@ export function widgetMpk(name = 'FileUploader', version = '2.5.1', id = 'com.ex
   });
 }
 
-/** A module package: module `name`. */
-export function moduleMpk(name = 'SampleUtils'): Buffer {
+/** A module package: module `name`, bundling the widget packages `widgets` (file name → package) under widgets/. */
+export function moduleMpk(name = 'SampleUtils', widgets: Record<string, Buffer> = {}): Buffer {
+  const listed = Object.keys(widgets).map((f) => `\n    <file path="widgets/${f}" />`).join('');
   return zip({
-    'package.xml': `<?xml version="1.0" encoding="utf-8"?>\n<package xmlns="http://www.mendix.com/package/1.0/">\n  <modelerProject xmlns="http://www.mendix.com/modelerProject/1.0/">\n    <module name="${name}" />\n    <projectFile path="project.mpr" />\n  </modelerProject>\n</package>\n`,
+    'package.xml': `<?xml version="1.0" encoding="utf-8"?>\n<package xmlns="http://www.mendix.com/package/1.0/">\n  <modelerProject xmlns="http://www.mendix.com/modelerProject/1.0/">\n    <module name="${name}" />\n    <projectFile path="project.mpr" />${listed}\n  </modelerProject>\n</package>\n`,
     'project.mpr': 'not really a model',
+    ...Object.fromEntries(Object.entries(widgets).map(([f, b]) => [`widgets/${f}`, b])),
   });
 }

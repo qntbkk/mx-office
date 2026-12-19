@@ -2,7 +2,7 @@
 // admin's (checked here), from the office's own page, audited, and re-asks the password through Phone access
 // (it puts code into the project).
 //   GET  /api/marketplace?floor=                      the project's requests, and whether the office can download
-//   POST /api/marketplace/action                      {floor, rid, action: approve|decline|path, words?, path?}
+//   POST /api/marketplace/action                      {floor, rid, action: approve|confirm|reask|need|decline|path, words?, path?, name?}
 //   POST /api/marketplace/upload?floor=&rid=&name=    a .mpk the PM picked, as the raw body (application/octet-stream)
 import type http from 'node:http';
 import type { Ctx } from '../../office/context.js';
@@ -60,9 +60,12 @@ export const marketplaceRoutes = {
       const by = session.account?.name ?? 'The Project Manager';
       const s = marketplaceOf(ctx);
       if (body.action === 'approve') return answer(ctx, res, floor.id, await s.approve(floor.id, rid, by));
+      if (body.action === 'confirm') return answer(ctx, res, floor.id, await s.confirm(floor.id, rid, by));
+      if (body.action === 'reask') return answer(ctx, res, floor.id, await s.reask(floor.id, rid, by));
+      if (body.action === 'need') return answer(ctx, res, floor.id, await s.askFor(floor.id, rid, by, str(body.name, 120) ?? ''));
       if (body.action === 'decline') return answer(ctx, res, floor.id, await s.decline(floor.id, rid, by, typeof body.words === 'string' ? body.words : ''));
       if (body.action === 'path') return answer(ctx, res, floor.id, await s.importFile(floor.id, rid, by, { path: str(body.path, 1000) ?? '' }));
-      return send(res, 400, { error: 'action is approve, decline or path' });
+      return send(res, 400, { error: 'action is approve, confirm, reask, need, decline or path' });
     },
   },
   upload: {
