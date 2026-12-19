@@ -181,7 +181,7 @@ function setup() {
   worker(soph, 'Sophie', 'idle');
   d.members.pm = { ...d.members.pm, name: 'Katherine', phase: 'active', workerId: kath };
   d.members['lead-developer'] = { ...d.members['lead-developer'], name: 'Sophie', phase: 'active', workerId: soph };
-  d.subagentNames['lead-developer/tester'] = 'Maya';
+  d.subagentNames['lead-developer/developer'] = 'Maya';
   floor.file = path.join(floor.dir, 'sophie.jsonl');
   const sophie = () => roster.view(floor, true).members.find((m) => m.role === 'lead-developer')!;
   const rows = () => {
@@ -194,8 +194,8 @@ function setup() {
 test("Sophie's turn ended with a monitor, a background restart and an async subagent running: waiting on background work, not idle, until each reports", () => {
   const t = setup();
   // Her async subagent (the Agent tool, run in the background) from the hooks, as release 52 tracks it.
-  t.roster.subagents.onEvent(t.floor, t.soph, { kind: 'dispatch', at: T0 - 2 * MIN, toolUseId: 'toolu_a', agent: 'tester', task: 'Walk the supervisor flow', background: true });
-  t.roster.subagents.onEvent(t.floor, t.soph, { kind: 'result', at: T0 - 2 * MIN + 500, toolUseId: 'toolu_a', agent: 'tester', failed: false, background: true, async: true, agentId: 'a1' });
+  t.roster.subagents.onEvent(t.floor, t.soph, { kind: 'dispatch', at: T0 - 2 * MIN, toolUseId: 'toolu_a', agent: 'developer', task: 'Walk the supervisor flow', background: true });
+  t.roster.subagents.onEvent(t.floor, t.soph, { kind: 'result', at: T0 - 2 * MIN + 500, toolUseId: 'toolu_a', agent: 'developer', failed: false, background: true, async: true, agentId: 'a1' });
   writeFileSync(
     t.floor.file!,
     monitorUse(T0, 'toolu_m1', { command: 'until …', description: 'fresh app start for supervisor walk', timeout_ms: 900_000 }) +

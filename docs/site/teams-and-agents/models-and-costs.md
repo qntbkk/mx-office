@@ -32,6 +32,7 @@ The office leaves it out when `--agent-args` already set a mode of their own (`-
 - Every worker card: **💵 cost** and tokens.
 - The board's summary line, and the Command Center: **💰 $x today · $y all told on this project**.
 - **Home → 📊 Statistics**: spent today and all-time, per project.
+- **A helper hire's card**: what a worker an agent asks for would cost per hour and per busy day, from the ledger's busy agent-days on its model family ([Helper hires](team-model.md#helper-hires)). Once hired it shows in the budget as **Off-team · hired by &lt;agent&gt;** rather than *Worker*.
 - **The Firm**: an audit's estimate before you call it, its spend against the budget cap while it runs, and its cost in the report. Reviewers default to Fable 5.1 ($10 / $50 per million input / output tokens). See [The Firm](../using-the-office/the-firm.md#budget-and-time).
 
 ## The daily cost cap

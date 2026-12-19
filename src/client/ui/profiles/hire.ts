@@ -1,6 +1,7 @@
-// Hire from your agents, from a free seat's card on the Team tab: the office's agent profiles (the ones that
+// Hire from your agents, from a free seat's card on the Team tab: this project's agent profiles (the ones that
 // held this role first), each with its roles, projects and dates, where it is now and "not measured yet";
-// pick one, then Hire. A profile working on another project needs the Move confirmed in the same window:
+// pick one, then Hire. Agents from other projects show only after "Show agents from other projects", each with
+// its project's badge. A profile working on another project needs the Move confirmed in the same window:
 // what happens there (handoff note, kept there; benched), then a fresh session here. No concurrent use.
 // ✕ and Esc give focus back to the button that opened it.
 
@@ -8,15 +9,20 @@ import { NOT_MEASURED, PROFILE_HONESTY, type NeedsMove, type ProfileView } from 
 import type { RoleId } from '../../../shared/roster/roles';
 import { h, openModal, toast } from '../dom';
 import { profileAct, profilesView } from './api';
-import { hireOrder, moveLines, projectsText, roleTitle, rolesText, whereText } from './words';
+import { moveLines, ofThisProject, pickerRows, projectBadge, projectsText, roleTitle, rolesText, whereText } from './words';
 import './profiles.css';
 
 export function hireFromAgents(opener: HTMLElement | null, floor: string, role: RoleId, done: () => void) {
   const status = h('p.pr-status', { role: 'status' }, 'Asking the office…');
   const list = h('div.pr-pick', { role: 'group', 'aria-label': 'Your agents' });
+  // This project's agents by default; the other projects' only when asked for.
+  const others = h('input', { type: 'checkbox' }) as HTMLInputElement;
+  const othersN = h('span.pr-dim');
+  const shown = h('p.pr-scope-h', {});
+  const scope = h('label.pr-scope', { hidden: '' }, others, h('span', {}, 'Show agents from other projects'), othersN);
   const task = h('textarea.pr-input', { rows: '2', maxlength: '4000', placeholder: 'A task to start on (optional)', 'aria-label': 'A task to start on (optional)' }) as HTMLTextAreaElement;
   const hire = h('button.btn.primary', { type: 'button', disabled: '' }, '🤝 Hire');
-  const body = h('div.body', {}, h('p.pr-note', {}, PROFILE_HONESTY), list, h('label.pr-field', {}, h('span', {}, 'Task'), task), status);
+  const body = h('div.body', {}, h('p.pr-note', {}, PROFILE_HONESTY), shown, list, scope, h('label.pr-field', {}, h('span', {}, 'Task'), task), status);
   const foot = h('footer', {}, hire);
   const content = h('div.modal.pr-dialog', { role: 'dialog', 'aria-label': `Hire from your agents: ${roleTitle(role)}` }, h('header', {}, h('h2', {}, `👥 Hire from your agents · ${roleTitle(role)}`)), body, foot);
   const modal = openModal(content, { onClose: () => opener?.focus?.() });
@@ -58,30 +64,47 @@ export function hireFromAgents(opener: HTMLElement | null, floor: string, role: 
   };
   hire.onclick = () => void go(false);
 
+  let profiles: ProfileView[] = [];
+  const draw = () => {
+    const { rows, hidden } = pickerRows(profiles, floor, role, others.checked);
+    const away = others.checked ? rows.filter((p) => !ofThisProject(p, floor)).length : hidden;
+    scope.hidden = !away;
+    othersN.textContent = away ? ` (${away})` : '';
+    shown.replaceChildren(h('b', {}, 'This project'), others.checked && away ? ' · then agents from other projects, each with its project' : '’s agents');
+    if (picked && !rows.includes(picked)) {
+      picked = undefined;
+      hire.textContent = '🤝 Hire';
+      hire.setAttribute('disabled', '');
+    }
+    status.textContent = rows.length ? '' : away ? 'No agents from this project yet: hire someone new, or show agents from other projects.' : 'No agents yet: hire someone new first. Each hire gets a profile of its own.';
+    list.replaceChildren(
+      ...rows.map((p) => {
+        const busy = !!p.move && p.move.state !== 'failed';
+        const badge = ofThisProject(p, floor) ? undefined : projectBadge(p);
+        const row = h(
+          'button.pr-row',
+          { type: 'button', 'aria-pressed': String(p === picked), ...(busy ? { disabled: '' } : {}), ...(badge ? { 'data-project': badge } : {}) },
+          h('span.pr-row-h', {}, h('b', {}, p.label), badge ? h('span.pr-proj', { title: `From another project: ${badge}` }, `📁 ${badge}`) : null, h('span.pr-where', { 'data-kind': p.where.kind }, whereText(p))),
+          h('span.pr-row-l', {}, `Roles: ${rolesText(p)}`),
+          h('span.pr-row-l', {}, `Projects: ${projectsText(p) || 'none'}`),
+          h('span.pr-row-l.pr-dim', {}, `Track record: ${NOT_MEASURED}`),
+        );
+        row.onclick = () => {
+          picked = p;
+          for (const x of list.querySelectorAll('.pr-row')) x.setAttribute('aria-pressed', String(x === row));
+          hire.textContent = p.where.kind === 'free' ? `🤝 Hire ${p.displayName}` : `🤝 Hire ${p.displayName}…`;
+          hire.removeAttribute('disabled');
+        };
+        return row;
+      }),
+    );
+  };
+  others.onchange = () => draw();
+
   void profilesView().then(
     (v) => {
-      const rows = hireOrder(v.profiles, floor, role);
-      status.textContent = rows.length ? '' : 'No agents yet: hire someone new first. Each hire gets a profile of its own.';
-      list.replaceChildren(
-        ...rows.map((p) => {
-          const busy = !!p.move && p.move.state !== 'failed';
-          const row = h(
-            'button.pr-row',
-            { type: 'button', 'aria-pressed': 'false', ...(busy ? { disabled: '' } : {}) },
-            h('span.pr-row-h', {}, h('b', {}, p.label), h('span.pr-where', { 'data-kind': p.where.kind }, whereText(p))),
-            h('span.pr-row-l', {}, `Roles: ${rolesText(p)}`),
-            h('span.pr-row-l', {}, `Projects: ${projectsText(p) || 'none'}`),
-            h('span.pr-row-l.pr-dim', {}, `Track record: ${NOT_MEASURED}`),
-          );
-          row.onclick = () => {
-            picked = p;
-            for (const x of list.querySelectorAll('.pr-row')) x.setAttribute('aria-pressed', String(x === row));
-            hire.textContent = p.where.kind === 'free' ? `🤝 Hire ${p.displayName}` : `🤝 Hire ${p.displayName}…`;
-            hire.removeAttribute('disabled');
-          };
-          return row;
-        }),
-      );
+      profiles = v.profiles;
+      draw();
       list.querySelector<HTMLElement>('.pr-row:not([disabled])')?.focus();
     },
     (err) => (status.textContent = `Couldn’t ask the office: ${(err as Error).message}`),

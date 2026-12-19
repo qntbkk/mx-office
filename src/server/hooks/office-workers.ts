@@ -1,7 +1,7 @@
 import type http from 'node:http';
 import { fixDeep } from '../../shared/text-repair.js';
 import { notLeaving } from '../leave-on-merge.js';
-import { findWorker, readHireRequest, readHomeRequest, readPrRequest, workerRow, type PullsView } from '../office-workers.js';
+import { findWorker, readHomeRequest, readPrRequest, workerRow, type PullsView } from '../office-workers.js';
 import { gh } from '../github.js';
 import type { Floor } from '../floor.js';
 import { nextFreeSeat } from '../../shared/layout.js';
@@ -14,8 +14,9 @@ import { officeSubagent } from './office-subagent.js';
 import { officeRender } from './office-render.js';
 import { officeMarketplace } from './office-marketplace.js';
 import { officePhases } from './office-phases.js';
+import { officeHire } from './office-hire.js';
 import { agent, audit } from '../audit/index.js';
-import { agentHired, agentTold, prHanded } from '../chatter/hooks.js';
+import { agentTold, prHanded } from '../chatter/hooks.js';
 import { rosterOf, teamFloor } from '../roster/adapter.js';
 import { tellLimitOf } from './tell-limit.js';
 import { tellReply } from './tell-reply.js';
@@ -47,7 +48,7 @@ async function pullOf(floor: Floor, n: number, repo?: string): Promise<{ number:
 
 /**
  * The floor's workers, for any worker on it (see office-workers.ts, and bin/office-workers.js, the
- * command and MCP server that call it): GET lists them, POST hires one, POST /home sends some home
+ * command and MCP server that call it): GET lists them, POST hires one (office-hire.ts), POST /home sends some home
  * (its worktree and branch go too, unless they hold work), POST /tell types a prompt to one, POST /pr
  * says which pull request is one's (for one the office couldn't tell by itself), POST /escalate raises
  * something to the Project Manager (office-escalate.ts). The
@@ -194,29 +195,6 @@ export async function officeWorkers(ctx: Ctx, req: http.IncomingMessage, res: ht
     return send(res, 200, { ok: true, worker: row(w.id) });
   }
 
-  const ask = readHireRequest(body, floor.project.agentProviders);
-  if (typeof ask === 'string') return send(res, 400, { error: ask });
-  const desk = ask.desk ?? nextFreeSeat((id) => floor.workers.deskOccupied(id), floor.plan.wing)?.id;
-  if (!desk) return send(res, 409, { error: 'Every desk and bean bag is taken: send someone home first' });
-  // A model or effort is the office's default worker's unless it says whose.
-  const provider = ask.provider ?? (ask.model || ask.effort ? floor.workers.officeDefault.provider : undefined);
-  const worktree = ask.worktree ?? !!floor.project.branch;
-  // Its worktree starts from what's on GitHub now, like one hired from a desk.
-  if (worktree) await floor.workers.fetchBase();
-  if (!ctx.floors.has(floor.id)) return send(res, 410, { error: 'This project closed' });
-  // It runs as whoever the asking worker runs as.
-  const owner = floor.workers.ownerOf(me.id);
-  const r = await floor.workers.spawn(desk, who, ask.prompt, worktree, 'agent', provider, ask.model, ask.effort, undefined, owner);
-  if (typeof r === 'string') return send(res, 400, { error: r });
-  ctx.toastFloor(floor, `${who} hired ${r.name}${ask.issue ? ` for issue #${ask.issue}` : ' with a task'}`);
-  audit.record({ floor: floor.id, actor: agent(who, me.id), action: 'worker.hire', target: { kind: 'worker', id: r.id, label: r.name }, summary: `Hired ${r.name}${ask.issue ? ` for issue #${ask.issue}` : ' with a task'}`, details: { provider: r.provider, model: r.model, desk, issue: ask.issue, prompt: { length: ask.prompt.length } } });
-  agentHired(floor.id, me, r, ask.prompt || (ask.issue ? `Issue #${ask.issue}` : ''));
-  if (ask.issue) {
-    const n = ask.issue;
-    floor.queue.dropIssue(n);
-    const as = owner ? ctx.signins.ghAs(owner) : undefined;
-    if (typeof as === 'string') ctx.toastFloor(floor, `Couldn't assign issue #${n} on GitHub: ${as}`, 'warn');
-    else void floor.github.claim(n, as).then((e) => e && ctx.toastFloor(floor, `Couldn't assign issue #${n} on GitHub: ${e}`, 'warn'));
-  }
-  send(res, 200, { ok: true, worker: row(r.id) });
+  // Hiring: hooks/office-hire.ts. On a project with a team it waits for the Project Manager's approval (roster/hire-guard.ts).
+  return officeHire(ctx, floor, me, body, res, row);
 }

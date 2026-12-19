@@ -1,6 +1,7 @@
 // The approvals queue: everything waiting on the Project Manager (you) at the floor's autonomy level —
 // escalations the team raised (the Overview's Needs you shows them as full cards too), proposals from the
-// standups, the team's pull requests when merges need the Project Manager, and a cost cap reached.
+// standups, helper hires agents asked for (hire-card.ts), the team's pull requests when merges need the
+// Project Manager, and a cost cap reached.
 // When Jeff ranked the escalations, they take their places in his order, each with its chip.
 
 import { AUTONOMY } from '../../../shared/roster/autonomy';
@@ -12,6 +13,7 @@ import { escalationCard } from '../pm/escalations';
 import { rankChipEl, sortedNote } from '../pm/jeff-rank';
 import { proposalCard } from './proposals';
 import { subagentActionCard } from './subagents';
+import { helperHiresLine, hireCard } from './hire-card';
 import { devChangesCard } from '../dev-changes/pm';
 
 export function approvalsView(v: RosterView, redraw: (v: RosterView) => void): HTMLElement {
@@ -30,6 +32,10 @@ export function approvalsView(v: RosterView, redraw: (v: RosterView) => void): H
     if (it.kind === 'subagent') {
       const a = v.subagentActions.find((x) => x.id === it.actionId);
       if (a) return [subagentActionCard(v, a, redraw)];
+    }
+    if (it.kind === 'hire') {
+      const card = hireCard(v, it, redraw);
+      if (card) return [card];
     }
     if (it.kind === 'escalation') {
       const e = v.escalations.find((x) => x.id === it.escalationId);
@@ -50,6 +56,7 @@ export function approvalsView(v: RosterView, redraw: (v: RosterView) => void): H
     { 'aria-label': 'Approvals' },
     // The heading's name and count apart: in Portal the page header says "Approvals" already, so only the count stays (as "5 waiting on you", ui/portal/layout.css).
     h('div.ro-bar', {}, h('div', {}, h('h3.ro-apv-h', {}, h('span.ro-apv-name', {}, `✅ Approvals (${v.approvals.length})`), v.approvals.length ? h('span.ro-apv-wait', {}, v.admin ? `${v.approvals.length} to approve · part of what needs you` : `${v.approvals.length} waiting on the Project Manager`) : null), h('p.ro-sub', {},`Level ${a.level} · ${a.name}${v.byStage ? ' · by stage' : ''}: ${a.summary} You, the Project Manager, always have the final say.`))),
+    helperHiresLine(v, redraw),
     devChangesCard(v.floor),
     items.length ? h('div.ro-props', {}, ...(byJeff && ordered.some((it) => it.kind === 'escalation') ? [sortedNote()] : []), ...items) : h('p.ro-dim', {}, 'Nothing needs you right now.'),
   );

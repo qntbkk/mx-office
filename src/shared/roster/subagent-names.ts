@@ -91,14 +91,20 @@ export const roleLower = (type: string) =>
     .map((w) => (w.length > 1 && w === w.toUpperCase() ? w : w.toLowerCase()))
     .join(' ');
 
-/** "Nia · Tester (Hedy's subagent)": a subagent everywhere it's shown in full. */
-export const subagentLabel = (first: string, type: string, leadName: string) => `${first} · ${roleWord(type)} (${leadName}'s subagent)`;
+/**
+ * Whether `first` is no person's name but the type itself ("General-purpose"): an ad-hoc helper, which the
+ * office names by its type (server/roster/subagent-names.ts isTeamSubagent), so it isn't said twice.
+ */
+export const byType = (first: string | undefined, type: string): boolean => !first || first.toLowerCase() === roleWord(type).toLowerCase();
 
-/** "Nia (Hedy's tester)": its name tag in the 2D views. */
-export const helperTag = (first: string, type: string, leadName: string) => `${first} (${leadName}'s ${roleLower(type)})`;
+/** "Nia · Tester (Hedy's subagent)": a subagent everywhere it's shown in full; "General-purpose (Hedy's ad-hoc helper)" for one going by its type. */
+export const subagentLabel = (first: string, type: string, leadName: string) => (byType(first, type) ? `${roleWord(type)} (${leadName}'s ad-hoc helper)` : `${first} · ${roleWord(type)} (${leadName}'s subagent)`);
 
-/** "Nia (tester)", or "Nia (tester, Sonnet)" with `more`: in a line that already says whose it is (activity, chatter, the Lead's prompts). */
-export const subRef = (first: string | undefined, type: string, more?: string) => (first ? `${first} (${roleLower(type)}${more ? `, ${more}` : ''})` : more ? `${type} (${more})` : type);
+/** "Nia (Hedy's tester)": its name tag in the 2D views; "Hedy's general-purpose" for one going by its type. */
+export const helperTag = (first: string, type: string, leadName: string) => (byType(first, type) ? `${leadName}'s ${roleLower(type)}` : `${first} (${leadName}'s ${roleLower(type)})`);
+
+/** "Nia (tester)", or "Nia (tester, Sonnet)" with `more`: in a line that already says whose it is (activity, chatter, the Lead's prompts); one going by its type just that. */
+export const subRef = (first: string | undefined, type: string, more?: string) => (first && !byType(first, type) ? `${first} (${roleLower(type)}${more ? `, ${more}` : ''})` : more ? `${type} (${more})` : type);
 
 /** A subagent's name as a browser has it from the roster view, else the one it would get (an older office sent none). */
 export const firstNameIn = (names: Readonly<Record<string, string>> | undefined, key: string): string => names?.[key] ?? pickSubagentName(key, new Set());

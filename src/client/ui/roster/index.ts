@@ -60,7 +60,7 @@ export function teamTab(root: HTMLElement, badge: HTMLElement, shown: () => bool
     const a = AUTONOMY[v.settings.autonomy];
     const tab = (p: Pane, label: string, n?: number) =>
       h(`button.btn${pane === p ? '.on' : ''}`, { type: 'button', role: 'tab', 'aria-selected': String(pane === p), 'data-pane': p, onclick: () => pick(p) }, label, n ? h('span.ro-badge', {}, String(n)) : null);
-    const body = pane === 'standup' ? standupView(v, draw) : pane === 'approvals' ? approvalsView(v, draw) : pane === 'settings' ? settingsView(v, draw) : orgChart(v, { openWorker, redraw: draw });
+    const body = pane === 'standup' ? standupView(v, draw) : pane === 'approvals' ? approvalsView(v, draw) : pane === 'settings' ? settingsView(v, draw) : orgChart(v, { openWorker, redraw: draw, openApprovals: () => (opts.select ? opts.select('approvals') : pick('approvals')) });
     root.replaceChildren(
       h(
         'div.ro-head',

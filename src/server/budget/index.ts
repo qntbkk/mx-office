@@ -12,7 +12,7 @@ import { analysisOf } from '../analysis/index.js';
 import { audit, byWhom } from '../audit/index.js';
 import { rosterOf, teamFloor } from '../roster/adapter.js';
 import { autonomySeparate, levelTeamPatch } from '../roster/autonomy-choice.js';
-import { subagentFirstName } from '../roster/subagent-names.js';
+import { shownFirstName } from '../roster/subagent-names.js';
 import { cleanSubName } from '../roster/subagent-store.js';
 import { checkFloor, numbersOf, type ControlDeps } from './control.js';
 import { checkStages } from './stage-warn.js';
@@ -24,6 +24,8 @@ import { designOf } from '../design/index.js';
 import { pointerOf } from '../../shared/design/types.js';
 import { rankingReport } from '../ranking/index.js';
 import { covers, subagentDefsOf } from '../../shared/roster/coverage.js';
+import { offTeamRole } from '../roster/hire-guard-store.js';
+import { liveHireOf } from '../roster/off-team.js';
 
 const offices = new WeakMap<object, BudgetService>();
 
@@ -41,7 +43,9 @@ export function budgetOf(ctx: Ctx): BudgetService {
     try {
       const members = rosterOf(ctx).data(floorId).members;
       const role = ROLES.find((r) => members[r.id]?.workerId === workerId) ?? ROLES.find((r) => members[r.id]?.name === name);
-      return role ? ROLE_BY_ID.get(role.id)?.title : undefined;
+      // A worker off a team's project says so (roster/hire-guard.ts, off-team.ts): "Off-team · hired by …" rather than "Worker".
+      if (!role) return offTeamRole(ctx.cfg.dataDir, floorId, workerId, liveHireOf(ctx, floorId, workerId));
+      return ROLE_BY_ID.get(role.id)?.title;
     } catch {
       return undefined;
     }
@@ -104,7 +108,7 @@ export function budgetOf(ctx: Ctx): BudgetService {
         const d = roster.data(floorId);
         const role = LEADS.find((r) => d.members[r.id]?.workerId === workerId)?.id;
         const type = cleanSubName(sub);
-        return role && type ? subagentFirstName(d, role, type, () => roster.file(floorId).save()) : undefined;
+        return role && type ? shownFirstName(d, role, type, () => roster.file(floorId).save()) : undefined;
       } catch {
         return undefined;
       }

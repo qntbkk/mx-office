@@ -7,7 +7,7 @@ import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
-import { TOOLS, UsageError, buildRequest, formatHome, formatLinked, formatWorkers, handleMcp, main, parseArgs } from '../bin/office-workers.js';
+import { TOOLS, UsageError, buildRequest, formatHireWait, formatHome, formatLinked, formatWorkers, handleMcp, main, parseArgs } from '../bin/office-workers.js';
 import { codexMcpArgs, findWorker, readHireRequest, readHomeRequest, readPrRequest, workerRow } from '../src/server/office-workers.js';
 import { ownPr } from '../src/server/workers/pr.js';
 import { notLeaving } from '../src/server/leave-on-merge.js';
@@ -46,6 +46,7 @@ test('parses list, hire, home, tell, pr and mcp', () => {
   assert.deepEqual(parseArgs(['hire', '--provider', 'codex', '--effort=high', '--issue', '#12', '--no-worktree', '--desk', 'desk-4']), {
     cmd: 'hire', json: false, provider: 'codex', effort: 'high', issue: 12, worktree: false, desk: 'desk-4',
   });
+  assert.deepEqual(parseArgs(['hire', '--reason', ' two suites at once ']), { cmd: 'hire', json: false, reason: 'two suites at once' });
 });
 
 test('says what is wrong with a bad command line', () => {
@@ -129,6 +130,13 @@ test('the command reads a prompt from stdin, reports refusals and exits non-zero
   const hired = await run(['hire', '--model', 'haiku'], reply(200, { ok: true, worker: { id: 'n1', name: 'Nova', desk: 'Desk 4', worktree: { branch: 'office/nova-1' } } }) as typeof fetch, 'Fix the flaky test\r\n');
   assert.deepEqual(hired, { code: 0, out: 'n1', err: 'Hired Nova at Desk 4 on branch office/nova-1.' });
   assert.deepEqual(JSON.parse(String(calls[0].init.body)), { model: 'haiku', prompt: 'Fix the flaky test' });
+  // On a project with a team the hire waits for the Project Manager: the office's words, no worker id, still a success.
+  const waiting = { ok: true, pending: true, request: { id: 'hire-1a2b', status: 'pending', model: 'opus' }, note: 'Asked the Project Manager to approve hiring a helper on opus (hire-1a2b); wait for the answer.' };
+  const asked = await run(['hire', '--model', 'opus', '--reason', 'parallel suites'], reply(202, waiting) as typeof fetch, 'Run suite B');
+  assert.deepEqual(asked, { code: 0, out: '', err: waiting.note });
+  assert.deepEqual(JSON.parse(String(calls.at(-1)!.init.body)), { model: 'opus', reason: 'parallel suites', prompt: 'Run suite B' });
+  calls.splice(1, 1);
+  assert.equal(formatHireWait({ pending: true, request: { id: 'hire-9', model: 'sonnet' } }), 'Asked the Project Manager to approve hiring a helper on sonnet (hire-9); wait for the answer.');
 
   const home = await run(['home', 'Bolt', 'Nope'], reply(200, { results: [{ worker: 'Bolt', went: true }, { worker: 'Nope', error: 'No worker here is called Nope' }] }) as typeof fetch);
   assert.equal(home.code, 1);
@@ -176,6 +184,13 @@ test('answers MCP: the handshake, its tools, and a call', async () => {
   assert.equal((await handleMcp({ jsonrpc: '2.0', id: 6, method: 'tools/call', params: { name: 'fire_everyone' } }, io))?.error.code, -32602);
   assert.equal((await handleMcp({ jsonrpc: '2.0', id: 7, method: 'resources/list' }, io))?.error.code, -32601);
   for (const t of TOOLS) assert.equal(t.inputSchema.type, 'object', t.name);
+  // hire_worker on a project with a team: the model is told it waits for the Project Manager, not that someone was hired.
+  const hireTool = TOOLS.find((t) => t.name === 'hire_worker')!;
+  assert.match(hireTool.description, /Project Manager gets an approval card with your reason, the model and its estimated cost/);
+  assert.ok('reason' in hireTool.inputSchema.properties);
+  const pendingIo = { env: ENV, fetch: (async () => new Response(JSON.stringify({ ok: true, pending: true, request: { id: 'hire-1a2b', status: 'pending', model: 'opus' }, note: 'Asked the Project Manager to approve hiring a helper on opus (hire-1a2b); wait for the answer.' }), { status: 202 })) as typeof fetch };
+  const pending = await handleMcp({ jsonrpc: '2.0', id: 10, method: 'tools/call', params: { name: 'hire_worker', arguments: { prompt: 'Run suite B', model: 'opus' } } }, pendingIo);
+  assert.deepEqual(pending?.result, { content: [{ type: 'text', text: 'Asked the Project Manager to approve hiring a helper on opus (hire-1a2b); wait for the answer.' }] });
 });
 
 test('office-workers mcp serves a real client over stdio, as the worker', async (t) => {

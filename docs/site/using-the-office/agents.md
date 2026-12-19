@@ -27,7 +27,7 @@ Team members from before profiles each got a profile of their own when the offic
 
 ## Hire from your agents
 
-On a project's Team tab, a seat with no session (not hired, or benched) has **👥 From your agents** beside 🤝 Hire (admins). It lists the office's agents: those that have held this role first, then those from other projects, the free ones before the busy, each with its roles, projects and dates, where it is now and *Track record: not measured yet*. Pick one, add a task if you like, and **Hire**.
+On a project's Team tab, a seat with no session (not hired, or benched) has **👥 From your agents** beside 🤝 Hire (admins). It lists **this project's** agents (those that hold or held a seat here, and any that were never on a project): those that have held this role first, the free ones before the busy, each with its roles, projects and dates, where it is now and *Track record: not measured yet*. Agents from other projects are hidden until you tick **Show agents from other projects (N)**; they then come after this project's, each with a **📁 badge** naming its project (where it is now, else where it last was). Pick one, add a task if you like, and **Hire**. ✕ or Esc closes the window and puts you back on **👥 From your agents**.
 
 - **Not on a project**: hired straight away, in a fresh session.
 - **Benched on another project**: the office asks you to confirm, because its seat there is released: that project's next hire for the role is someone new. Its handoff note stays with that project.

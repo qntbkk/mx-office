@@ -14,6 +14,7 @@ import type { Coverage, TeamShape } from './coverage.js';
 import type { LevelId } from '../budget/types.js';
 import type { AutonomyRecordView } from './autonomy-step.js';
 import type { DeliveryRecord } from './delivery.js';
+import type { HireCard, OffTeamWorker } from './helper-hires.js';
 
 export interface RosterSettings {
   autonomy: AutonomyLevel;
@@ -178,7 +179,7 @@ export interface Standup {
 
 export interface ApprovalItem {
   id: string;
-  kind: 'proposal' | 'merge' | 'cap' | 'escalation' | 'subagent';
+  kind: 'proposal' | 'merge' | 'cap' | 'escalation' | 'subagent' | 'hire';
   title: string;
   detail: string;
   team?: TeamId;
@@ -186,6 +187,9 @@ export interface ApprovalItem {
   escalationId?: string;
   /** A Lead's proposed subagent action (warn, bench, swap model, reinstate). */
   actionId?: string;
+  /** An agent's helper hire waiting for the Project Manager (server/roster/hire-guard.ts): its request id and card. */
+  hireId?: string;
+  hire?: HireCard;
   url?: string;
   /** Since when it has waited (ms), when known. */
   at?: number;
@@ -233,4 +237,7 @@ export interface RosterView {
   autonomyRecord?: AutonomyRecordView;
   /** Each message to a member and what the office did with it (typed, held, not delivered), newest last (shared/roster/delivery.ts). */
   deliveries?: readonly DeliveryRecord[];
+  /** The workers agents hired, still on the floor ("off-team · hired by …"), and whether agents may hire without asking (shared/roster/helper-hires.ts). */
+  offTeam?: OffTeamWorker[];
+  helperHires?: { allowed: boolean; override?: boolean };
 }

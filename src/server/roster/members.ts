@@ -15,6 +15,7 @@ import { entryOfProject, lessonsPathIn, sourcesOf, writeRoleFiles, writeRoleFile
 import { toolkitOf } from '../toolkit-pin/index.js';
 import { autonomyPrompt, benchPrompt, primePrompt } from './prompts.js';
 import { stageLevel, stageOf } from './stage-autonomy.js';
+import { teamOf } from './coverage.js';
 import { cleanSettings } from './store.js';
 import type { TeamFloor } from './types.js';
 import { ensureSubagentNames, namesOf } from './subagent-names.js';
@@ -44,7 +45,7 @@ export class Members {
     if (ensureSubagentNames(d)) this.roster.file(floor.id).save();
     const names = Object.fromEntries(ROLES.map((r) => [r.id, d.members[r.id].name])) as PlaybookContext['names'];
     const m = d.members[role];
-    return { project: floor.name, name: m.name, level: d.settings.autonomy, lessons: lessonsPathIn(floor.dir), names, skills: m.skills, subagents: Object.values(d.subagents).filter((s) => s.lead === role), subagentNames: namesOf(d, role), earlyDrafts: d.settings.earlyDrafts, maxSubagents: d.settings.maxSubagents, coverage: d.coverage, toolkit: toolkitOf(floor.dir), ...sourcesOf(floor.dir), ...(designBound(floor.id) ? { designBound: true } : {}), ...entryOfProject(floor.dir), ...securityOfProject(floor.id) };
+    return { project: floor.name, name: m.name, level: d.settings.autonomy, lessons: lessonsPathIn(floor.dir), names, skills: m.skills, subagents: Object.values(d.subagents).filter((s) => s.lead === role), subagentNames: namesOf(d, role), earlyDrafts: d.settings.earlyDrafts, maxSubagents: d.settings.maxSubagents, coverage: d.coverage, team: teamOf(d).map((r) => r.id), toolkit: toolkitOf(floor.dir), ...sourcesOf(floor.dir), ...(designBound(floor.id) ? { designBound: true } : {}), ...entryOfProject(floor.dir), ...securityOfProject(floor.id) };
   }
 
   /**

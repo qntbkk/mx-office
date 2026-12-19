@@ -120,7 +120,8 @@ export function rankFooter(r: RankedWorker, scope: 'floor' | 'all', share: numbe
 
 /** A worker only the records know (gone home, or on another floor). */
 export function recordCard(r: RankedWorker, scope: 'floor' | 'all'): HTMLElement {
-  const where = [r.roleLabel !== 'Worker' ? `🎖 ${r.roleLabel}` : '👷 Agent', `⚙️ ${r.modelLabel}`, scope === 'all' ? `🏢 ${r.floorName}` : undefined, `${r.tasks} task${r.tasks === 1 ? '' : 's'}`].filter(Boolean).join(' · ');
+  // A team role's medal; a worker an agent hired says so ("Off-team · hired by …", roster/hire-guard.ts).
+  const where = [r.role !== 'worker' ? `🎖 ${r.roleLabel}` : r.roleLabel !== 'Worker' ? `👷 ${r.roleLabel}` : '👷 Agent', `⚙️ ${r.modelLabel}`, scope === 'all' ? `🏢 ${r.floorName}` : undefined, `${r.tasks} task${r.tasks === 1 ? '' : 's'}`].filter(Boolean).join(' · ');
   return h(
     'div.lite-card.rk-record',
     {},

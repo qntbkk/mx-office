@@ -40,3 +40,8 @@
 @media (max-width: 600px) {
   .pr-table th:nth-child(3), .pr-table td:nth-child(3) { display: none; }
 }
+/* The hire dialog's scope (hire.ts): this project's agents, the other projects' behind a switch, each with its project's badge. */
+.pr-scope-h { margin: 0; font-size: 13px; color: var(--ink-2); }
+.pr-scope { display: flex; align-items: center; gap: 8px; font-size: 14px; cursor: pointer; }
+.pr-scope[hidden] { display: none; }
+.pr-proj { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--info-soft); border: 1px solid var(--info-line); color: var(--ink); overflow-wrap: anywhere; }

@@ -8,6 +8,7 @@
 import { cardNow, shortSpan, subagentCards, type SubagentCard } from '../../../shared/roster/subagent-cards';
 import type { LiveRunView } from '../../../shared/roster/subagent-live';
 import { modelWord } from '../../../shared/roster/subagents';
+import { byType } from '../../../shared/roster/subagent-names';
 import type { RosterView } from '../../../shared/roster/types';
 import { h, openModal, timeAgo, type Modal } from '../dom';
 import { subagentActions } from '../roster/subagents';
@@ -53,7 +54,7 @@ function body(c: SubagentCard, v: RosterView, deps: SubagentDetailDeps, redraw: 
     h('div.sw-chips', {}, ...chips.map((t) => h('span.sw-chip', {}, t))),
     c.lastWarning ? h('p.sw-note', {}, `⚠️ Last warning: ${c.lastWarning}`) : null,
     c.benchReason ? h('p.sw-note', {}, `🪑 Benched: ${c.benchReason}`) : null,
-    h('div.sw-lead', {}, h('span', {}, `${c.firstName} is ${c.leadName}'s ${c.name} subagent and works inside ${c.leadName}'s Claude Code session: its work shows in ${c.leadName}'s terminal and Chat view.`), c.leadWorkerId ? h('button.btn.small', { type: 'button', onclick: () => (close(), deps.openWorker(c.leadWorkerId!)) }, `💬 Open ${c.leadName}`) : h('span.sw-dim', {}, `${c.leadName} isn't at work now.`)),
+    h('div.sw-lead', {}, h('span', {}, `${byType(c.firstName, c.name) ? `This ad-hoc helper (not one of the team's subagents) is ${c.leadName}'s ${c.name}` : `${c.firstName} is ${c.leadName}'s ${c.name} subagent`} and works inside ${c.leadName}'s Claude Code session: its work shows in ${c.leadName}'s terminal and Chat view.`), c.leadWorkerId ? h('button.btn.small', { type: 'button', onclick: () => (close(), deps.openWorker(c.leadWorkerId!)) }, `💬 Open ${c.leadName}`) : h('span.sw-dim', {}, `${c.leadName} isn't at work now.`)),
     h('h4', {}, 'Recent runs'),
     c.recent.length ? h('ul.sw-runs', {}, ...c.recent.map((r) => runRow(r, now))) : h('p.sw-dim', {}, 'None seen yet: the office lists runs from when this was turned on.'),
     h('h4', {}, `${c.leadName}'s reviews`),
@@ -70,7 +71,8 @@ export function openSubagentDetail(v: RosterView, key: string, deps: SubagentDet
   const c = find(v);
   if (!c) return undefined;
   // Its first name over its role; a rename shows at once.
-  const title = (x: SubagentCard) => h('h2', { title: `Dispatched as ${x.name}` }, `🧩 ${x.firstName}`, h('small.sw-hired', {}, ` · ${x.role} (${x.leadName}'s subagent)`));
+  // An ad-hoc helper goes by its type (shared/roster/subagent-names.ts byType).
+  const title = (x: SubagentCard) => h('h2', { title: `Dispatched as ${x.name}` }, `🧩 ${x.firstName}`, h('small.sw-hired', {}, byType(x.firstName, x.name) ? ` · ad-hoc (${x.leadName}'s helper)` : ` · ${x.role} (${x.leadName}'s subagent)`));
   const head = h('header', {}, title(c));
   const slot = h('div.body');
   const win = h('div.modal.sw-window', { role: 'dialog', 'aria-label': c.label }, head, slot);

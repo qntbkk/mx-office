@@ -7,7 +7,7 @@
 // already carries: nothing new is fetched. Pure: the browser imports it, the server and the tests too.
 
 import type { LiveRun } from './subagent-live.js';
-import { firstNameIn, roleLower, roleWord } from './subagent-names.js';
+import { firstNameIn, roleWord, subRef } from './subagent-names.js';
 
 /** How long a finished run stays on its member's row before it folds into the day's count. */
 export const DONE_SHOWN_MS = 60_000;
@@ -126,6 +126,6 @@ export const VIA_SUBAGENT = 'Working (via subagent)';
 export function factsSubagents(runs: readonly RunLike[] | undefined, names: Names, workerId: string): string | undefined {
   const mine = (runs ?? []).filter((r) => r.workerId === workerId && r.status === 'working').sort((a, b) => a.startedAt - b.startedAt);
   if (!mine.length) return undefined;
-  const who = mine.map((r) => `${firstNameIn(names, `${r.lead}/${r.name}`)} (${roleLower(r.name)})`);
+  const who = mine.map((r) => subRef(firstNameIn(names, `${r.lead}/${r.name}`), r.name));
   return `${mine.length} subagent${mine.length === 1 ? '' : 's'} working: ${who.join(' + ')}`;
 }
