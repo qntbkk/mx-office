@@ -125,7 +125,7 @@ What the office guarantees is durable intent, reconciliation from the session tr
 
 **A stale answer.** The Overview's cards send the revision you saw. If someone answered the decision since you opened it, the answer is refused (*This decision changed since you opened it*) and nothing is written or typed.
 
-**One card, several escalations.** Answering a card on the Overview answers every escalation folded into it, as one group: each gets its own dispatch.
+**One card, several escalations.** Answering a card on the Overview answers every escalation folded into it, as one group: each gets its own dispatch. When your answer contradicts one of them, the page names it and asks before sending: another of the card's options than the one you picked (you chose *Approve the shim* and an item folded in says *End the processes and restart*), or a *Not now* beside a go-ahead. **Cancel**, then **Separate** the ones that differ to answer each on its own.
 
 ### Answering from the phone
 

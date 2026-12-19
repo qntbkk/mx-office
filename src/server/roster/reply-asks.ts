@@ -9,8 +9,15 @@
 //     came from (the team chat's message, when the reply went to the phone);
 //   - folded by the escalation-fold rules (ESC id, decision id, the same denied command), into an open
 //     escalation of the same agent about the same, and never filed twice for the same item (24 hours);
-//   - items the agent says can be skipped (or FYI, no action needed) are not filed: they are named in the
-//     filed ones' details, and counted nowhere;
+//   - folded into an open escalation of the same agent that offers it as an option or recommends it (live,
+//     Dec 2026: a reply repeating an escalation's three options half an hour later became three more cards,
+//     one titled just "Not now", and all four were approved together): word for word however old, in other
+//     words (every word of the shorter in the longer, shared/decisions/contradict.ts) only within a day of
+//     the escalation; its words go on the escalation's details, and nothing keeps it from being filed once
+//     that escalation is answered;
+//   - items the agent says can be skipped (or FYI, no action needed, covered by or answered in ESC-x) are
+//     not filed, nor an item that is only an answer's label ("Not now", "Cannot do it now"): they are named
+//     in the filed ones' details, and counted nowhere. A short item is still an ask ("Rotate credentials");
 //   - negated lead-ins ("nothing here needs you"), conditionals, the future, and relays of someone else's
 //     ask (unless a question) are not asks;
 //   - deploying, cloud settings and credentials are needs-human and outside the office: no automatic action.
@@ -20,6 +27,7 @@ import type { Escalation, EscalationAsk } from '../../shared/roster/escalation.j
 import type { RoleId } from '../../shared/roster/roles.js';
 import { isHandsOn } from '../../shared/roster/hands-on.js';
 import { audit, office } from '../audit/index.js';
+import { repeatsOption, sameOption } from '../../shared/decisions/contradict.js';
 import { CHAT_PREFIX, CONDITIONAL, FUTURE, NEGATED, RELAYED, sameAsk } from './jeff-ask.js';
 import { foldOfficeAsk } from './escalation-fold.js';
 import type { Roster } from './index.js';
@@ -31,6 +39,8 @@ export const REPLY_ASK_DEDUPE_MS = 24 * 3_600_000;
 export const REPLY_ASKS_MAX = 8;
 /** The agent's own escalation raised this recently is the one its reply's items came with: they show as one card (real-build fix). */
 export const REPLY_GROUP_MS = 15 * 60_000;
+/** An item in other words than an option of the agent's open escalation folds into it only this soon after it was raised. */
+export const REPLY_OPTION_MS = 24 * 3_600_000;
 
 /** Words that put a list on the Project Manager. Checked per sentence, the clause before them not negated. */
 const PM_NEED = new RegExp(
@@ -48,7 +58,9 @@ const PM_NEED = new RegExp(
   'i',
 );
 /** Words that say an item (or the items a sentence names) can wait: not filed. */
-const SKIP = /\bcan be skipped\b|\bskip (this|these|them|it|for now)\b|\bcan (wait|be left)\b|\bno action (is )?needed\b|\bnothing (for you )?to do\b|\bno need\b|\bFYI\b|\bfor (your )?information( only)?\b|\boptional\b|\bnot (urgent|needed|blocking)\b/i;
+const SKIP = /\bcan be skipped\b|\bskip (this|these|them|it|for now)\b|\bcan (wait|be left)\b|\bno action (is )?needed\b|\bnothing (for you )?to do\b|\bno need\b|\bFYI\b|\bfor (your )?information( only)?\b|\boptional\b|\bnot (urgent|needed|blocking)\b|\b(covered|answered) (by|in|as|under) (ESC-|escalations?\b)|\balready (answered|escalated)\b/i;
+/** An answer's label alone, not an ask ("Not now", "Not now (tell me when)", "Cannot do it now", "Yes"). */
+const BARE_ANSWER = /^\W*(not now|not yet|later|can'?t do it now|cannot do it now|can'?t now|(yes|ok(ay)?)(\W+go( ahead)?)?|no|approved?|rejected?|keep blocked|go ahead|skip( it)?)\W*(\([^)]*\))?\W*$/i;
 /** An item that addresses the Project Manager in its own words. */
 const ADDRESSED = /^\W*(please\b|tell me\b|let me know\b|get someone to\b|ask someone to\b|you need to\b|you have to\b|only you can\b|I need you to\b)|\bfor you to\b/i;
 /** Deploying, cloud settings and credentials: needs a person, outside the office. */
@@ -269,6 +281,11 @@ export function replyAsks(text: string): ReplyAsks {
       const key = title.toLowerCase();
       if (!title || seen.has(key)) continue;
       seen.add(key);
+      // An answer's label alone ("Not now"): one of an escalation's options repeated, never an ask of its own.
+      if (BARE_ANSWER.test(title)) {
+        skipped.push(clip(title, 140));
+        continue;
+      }
       const out = OUTSIDE.test(words);
       const head = headOf(it.text);
       asks.push({ ...(it.n !== undefined ? { n: it.n } : {}), title, ...(head && head !== title ? { head } : {}), words: clip(it.text.trim(), 1200), outside: out, handsOn: out || isHandsOn(words) });
@@ -310,13 +327,21 @@ export function replyAskEscalation(by: string, item: ReplyAskItem, skipped: read
   return { urgency: 'important', trigger: item.handsOn ? 'needs-human' : 'question', title: item.title, details, options: [] };
 }
 
-/** An open escalation of the same agent about the same, or this item filed from a reply already (open, or within a day). */
-function alreadyThere(all: readonly Escalation[], who: { workerId: string; role?: RoleId }, key: string, titles: readonly string[], now: number): Escalation | undefined {
+/** Why an item is there already: filed from a reply, the same title, or one of the escalation's options (or its recommendation). */
+type There = { e: Escalation; why: 'reply-ask' | 'same-ask' | 'option' };
+
+/** An open escalation of the same agent about the same or offering it as an option (word for word however old, else within a day), or this item filed from a reply already (open, or within a day). */
+function alreadyThere(all: readonly Escalation[], who: { workerId: string; role?: RoleId }, key: string, titles: readonly string[], now: number): There | undefined {
   const since = now - REPLY_ASK_DEDUPE_MS;
   const same = all.find((e) => e.from?.kind === 'reply-ask' && e.from.key === key && (e.status === 'open' || (e.resolution?.at ?? e.at) >= since));
-  if (same) return same;
-  const mine = (e: Escalation) => e.workerId === who.workerId || (!!who.role && e.role === who.role) || !!e.also?.some((a) => a.workerId === who.workerId);
-  return all.find((e) => e.status === 'open' && mine(e) && titles.some((t) => sameAsk(e.title.replace(CHAT_PREFIX, ''), t)));
+  if (same) return { e: same, why: 'reply-ask' };
+  const mine = (e: Escalation) => e.status === 'open' && (e.workerId === who.workerId || (!!who.role && e.role === who.role) || !!e.also?.some((a) => a.workerId === who.workerId));
+  const titled = all.find((e) => mine(e) && titles.some((t) => sameAsk(e.title.replace(CHAT_PREFIX, ''), t)));
+  if (titled) return { e: titled, why: 'same-ask' };
+  const offers = (e: Escalation) => [...e.options, ...(e.recommendation ? [e.recommendation] : [])];
+  const recent = (e: Escalation) => now - e.at <= REPLY_OPTION_MS;
+  const offered = all.find((e) => mine(e) && e.from?.kind !== 'reply-ask' && offers(e).some((o) => titles.some((t) => sameOption(o, t) || (recent(e) && repeatsOption(o, t)))));
+  return offered ? { e: offered, why: 'option' } : undefined;
 }
 
 export interface Filed {
@@ -350,17 +375,26 @@ export function fileReplyAsks(roster: Roster, floor: TeamFloor, w: Pick<WorkerIn
     const all = roster.data(floor.id).escalations;
     const key = replyAskKey(role ?? w.id, item.title);
     const ask = replyAskEscalation(w.name, item, found.skipped, src);
-    const there = alreadyThere(all, who, key, [item.title, ...(item.head ? [item.head] : [])], now);
-    if (there) {
+    const prior = alreadyThere(all, who, key, [item.title, ...(item.head ? [item.head] : [])], now);
+    if (prior) {
+      const there = prior.e;
       out.kept++;
       // The phone's message, once known, goes on what was filed from the same reply.
       if (src.message && there.from?.kind === 'reply-ask' && !there.from.message) {
         there.from = { ...there.from, message: src.message, ...(src.thread ? { thread: src.thread } : {}) };
         there.details = there.details.replace(/\nIn its terminal: its last message\.$/, `\n${sourceLine(src)}`);
         changed = true;
+      } else if (prior.why === 'option') {
+        // Its words go on the escalation, once; no folded key: once that escalation is answered, the item is filed if listed again.
+        const line = `${w.name}'s reply lists this option as needing you: ${item.title}`;
+        if (!there.details.includes(line)) {
+          there.details = `${there.details.replace(/\s+$/, '')}\n\n${line}`;
+          audit.record({ floor: floor.id, actor: office(), action: 'escalation.folded', target: { kind: 'escalation', id: there.id, label: there.title }, summary: `Not filed again for ${w.name}: its reply lists it, one of the options of ESC-${there.id}: ${item.title}`, details: { why: prior.why, key }, severity: 'info' });
+          changed = true;
+        }
       } else if (there.from?.kind !== 'reply-ask' && !there.foldedKeys?.includes(key)) {
         there.foldedKeys = [...(there.foldedKeys ?? []), key].slice(-50);
-        audit.record({ floor: floor.id, actor: office(), action: 'escalation.folded', target: { kind: 'escalation', id: there.id, label: there.title }, summary: `Not filed again for ${w.name}: its reply lists it, open as ESC-${there.id}: ${item.title}`, details: { why: 'same-ask', key }, severity: 'info' });
+        audit.record({ floor: floor.id, actor: office(), action: 'escalation.folded', target: { kind: 'escalation', id: there.id, label: there.title }, summary: `Not filed again for ${w.name}: its reply lists it, open as ESC-${there.id}: ${item.title}`, details: { why: prior.why, key }, severity: 'info' });
         changed = true;
       }
       continue;

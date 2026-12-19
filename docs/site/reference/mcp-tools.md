@@ -19,6 +19,7 @@ weight: 2
 | `propose_phases` | **reason**, **phases** (name, goal, rows, journeys, estimate {min, max}, foundation, useCases, days, checkpoint, publish), summary, cutover | `office-workers phases propose` (JSON with `phases`): the phases at the Build Plan gate, for the PM on the Roadmap ([Phased delivery](../using-the-office/phased-delivery.md)) |
 | `propose_phase_change` | **reason**, **ops** (rename, move-rows, reorder, split, merge, toggle, overlap, estimate, journeys, add), summary | `office-workers phases propose` (JSON with `ops`): a change to the approved phases |
 | `phases_status` | none | `office-workers phases status` |
+| `merge_branch` | **branch**, review | `office-workers merge`: a reviewed branch into main on a project off GitHub, by whoever covers Management or the Development Lead at Autonomous (a merge request for the PM below it); `review` as a PR's Review comment (`Checks: … Files read: …`), none for a branch of team journals only |
 | `app_start` | **commit**, wait, constants (`{"Module.Name": value}`, this run only) | `office-app start --const` |
 | `app_status` | none (its answer has the instance's generated test password, when the project names a seed password constant) | `office-app status` |
 | `app_stop` | none | `office-app stop` |

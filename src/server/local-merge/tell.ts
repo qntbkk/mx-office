@@ -44,7 +44,7 @@ function deliverOf(ctx: Ctx, floor: Floor) {
 }
 
 /** Tells the team main moved: the names it went to (or was held for). */
-export function tellMainNow(ctx: Ctx, floor: Floor, m: { main: string; merge: string; branch: string; sha: string; dcs: LocalMergeDc[]; newer: number; reviewedBy: string }, ownerId: string | undefined, deps: Partial<LocalMergeDeps> = {}): string[] {
+export function tellMainNow(ctx: Ctx, floor: Floor, m: { main: string; merge: string; branch: string; sha: string; dcs: LocalMergeDc[]; newer: number; reviewedBy: string; mergedBy?: string }, ownerId: string | undefined, deps: Partial<LocalMergeDeps> = {}): string[] {
   const text = mainNowWords(m);
   const who = deps.recipients ? deps.recipients(ownerId) : recipientsOf(ctx, floor, ownerId);
   const deliver = deps.deliver ?? deliverOf(ctx, floor);

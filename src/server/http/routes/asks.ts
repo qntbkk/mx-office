@@ -1,6 +1,6 @@
 // The surfaced asks' routes (server/asks/): GET /api/asks?floor=<id> is what Needs you shows (signed in);
 // POST /api/asks/act is a button on an item (admins: a message to whoever covers Management after their
-// turn, your consent, or "seen"), audited.
+// turn, your consent, or "seen"), audited; an item already asked about and unchanged sends nothing again.
 import type http from 'node:http';
 import type { Ctx } from '../../office/context.js';
 import { refuseStale } from '../../phone-access/reauth.js';
@@ -21,9 +21,6 @@ async function jsonBody(req: http.IncomingMessage): Promise<Record<string, unkno
     return undefined;
   }
 }
-
-/** What the toast says once a button did its thing. */
-const SENT: Record<string, string> = { 'docs-pr': 'Asked the lead to open a docs PR, after their turn', agree: 'Your consent goes to the lead, after their turn', discuss: 'Asked the lead to raise it with you, after their turn', 'ask-lead': 'Asked the lead about it, after their turn', seen: 'Hidden until it changes' };
 
 export const asksRoutes = {
   /** GET /api/asks?floor=<id>: the floor's surfaced asks and whether you may act. */
@@ -53,9 +50,10 @@ export const asksRoutes = {
       if (!isAskAct(body.act)) return send(res, 400, { error: 'Which action?' });
       const by = session.account?.name ?? (typeof body.by === 'string' && body.by.trim() ? body.by.trim().slice(0, 32) : 'The Project Manager');
       const f = asksFloor(ctx, floor);
-      const error = await asksOf(ctx).act(f, String(body.id ?? ''), body.act, { by, ...(session.account?.id ? { owner: session.account.id } : {}) });
-      if (error) return send(res, 400, { error });
-      return send(res, 200, { ...(await asksOf(ctx).view(f, true)), sent: SENT[body.act] });
+      // What the toast says: whom it was sent to, or that they were asked already (nothing sent twice).
+      const done = await asksOf(ctx).press(f, String(body.id ?? ''), body.act, { by, ...(session.account?.id ? { owner: session.account.id } : {}) });
+      if (done.error) return send(res, 400, { error: done.error });
+      return send(res, 200, { ...(await asksOf(ctx).view(f, true)), ...(done.said ? { sent: done.said } : {}) });
     },
   },
 } satisfies Record<string, Route>;

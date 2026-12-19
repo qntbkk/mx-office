@@ -18,6 +18,7 @@ import { ROLES, type RoleId, type TeamId } from '../../shared/roster/roles.js';
 import { AsksService, type AsksFloor } from './service.js';
 import { detectInputOf } from './main.js';
 import { decisionsOf } from '../decisions/index.js';
+import { acknowledgeRolling } from '../review-gate/rolling.js';
 import { escalationsApart } from '../../shared/decisions/duplicates.js';
 import type { AskPerson } from './sources.js';
 
@@ -109,6 +110,8 @@ export function asksOf(ctx: Ctx): AsksService {
       return t ? t.roster.interrupts.tell(t.tf, text, by, 'after', {}, owner, undefined, 'decision') : 'No such project';
     },
     record: (e) => audit.record(e),
+    // The review gate's rolling card off GitHub: Acknowledge all keeps its commits as seen (review-gate/rolling.ts).
+    seen: (f, it) => acknowledgeRolling(ctx.cfg.dataDir, f.id, it.id),
   });
   services.set(ctx.cfg, s);
   const made = s;

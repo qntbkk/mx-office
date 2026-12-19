@@ -265,6 +265,16 @@ export function detectAsks(i: DetectInput): Detected {
   return { items, ...(i.standup ? { standup: i.standup } : {}) };
 }
 
+/**
+ * A review-gate card's ask on a project off GitHub (Team Server, or kept on this machine): there are no pull requests,
+ * so it asks for a "Review:" entry and the office's merge command, never a comment on a PR.
+ */
+function offGitHubGateTell(text: string, list: string): string {
+  return `The Project Manager asks about this (the office's review gate): ${text}.
+${list}
+This project is not on GitHub: a commit on main counts as reviewed only when it came through the office's merge. Find out what happened and answer in one line what you'll do about it: have another Lead review what already landed and record it as a "Review:" entry in your team journal (the checks run with their results and the files read), or escalate (office-workers escalate) what only I can decide. From now on merge reviewed branches only with office-workers merge <branch> --review "<your review>" (never git merge or a push to main): the office runs mx check, merges and records the review.`;
+}
+
 /** What a button sends whoever covers Management, as the Project Manager. */
 export function actMessage(act: AskAct, it: AskItem, by: string, now = Date.now()): string | undefined {
   const date = new Date(now).toISOString().slice(0, 10);
@@ -279,6 +289,7 @@ export function actMessage(act: AskAct, it: AskItem, by: string, now = Date.now(
     case 'ask-lead':
       if (it.kind === 'security') return securityTell(it.lines ?? [it.text]);
       if (it.kind === 'claims') return claimsTell(askedOf(it.acts.find((a) => a.act === 'ask-lead')?.label), it.lines ?? [it.text]);
+      if (it.kind === 'gate' && it.offGitHub) return offGitHubGateTell(it.text, list);
       if (it.kind === 'gate') return `The Project Manager asks about this (the office's review gate): ${it.text}.
 ${list}
 Find out what happened and answer in one line what you'll do about it: have it reviewed now by another Lead (a "Review:" comment on the PR listing the checks run with their results and the files read), or escalate (office-workers escalate) what only I can decide. From now on follow the Playbook's review rule.`;

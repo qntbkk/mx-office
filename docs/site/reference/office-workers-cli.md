@@ -50,6 +50,16 @@ office-workers phases propose <<'EOF'         propose the phases at the Build Pl
 {"reason": "…", "phases": [ … ]}              during Build ({"reason": "…", "ops": [ … ]}): JSON on
 EOF                                           stdin, as the propose_phases / propose_phase_change
                                               MCP tools take it
+office-workers merge <branch> [--review "…"]  merge a reviewed branch's head into main on a project
+                                              off GitHub (Team Server or this machine): the office
+                                              runs mx check and the merge, never plain git. --review:
+                                              your review when none is recorded, as a PR's Review
+                                              comment: "Checks: npm test → 12 passed; mx check → 0
+                                              errors. Files read: app.js; docs/x.md" (optional Head:
+                                              <sha>), 10 minutes or more after the commit. A branch of
+                                              team journals only (docs/team/*.md) needs no review.
+                                              Where merges are the Project Manager's, files a merge
+                                              request
 office-workers firm ask [--team <team>] "question"   (a reviewer) ask the project team; the
                                               answer comes back as your next prompt
 office-workers firm answer <id> "answer"      (a project worker) answer the Firm's question <id>
@@ -81,6 +91,7 @@ office-workers mcp                            serve these as MCP tools on stdio
 | `marketplace list` | This project's Marketplace requests and where each is | |
 | `phases status` | The project's phases and the open proposals | Same as the MCP `phases_status` |
 | `phases propose` | Propose the phases at the Build Plan gate, or a change during Build | JSON on stdin; see [phases](#phases) |
+| `merge` | Merge a reviewed branch into main on a project off GitHub | Whoever covers Management or the Development Lead; `--review "…"`; same as the MCP `merge_branch`; see [merge](#merge) |
 | `firm` | The Firm: reviewers ask and report, the team answers | See [The Firm](#the-firm) |
 | `app` | Your app instance, journeys and microflow tests | Same as `office-app`; see [office-app](#office-app) |
 | `mcp` | Serve these as MCP tools on stdio | See [MCP tools](mcp-tools.md) |
@@ -193,6 +204,21 @@ EOF
 - A row and a journey belong to one phase (later phases re-run earlier journeys as regression). `checkpoint` and `publish` default to on.
 - During Build, propose a change with `ops` instead of `phases`: `rename`, `move-rows {rows, to}`, `reorder`, `split`, `merge`, `toggle`, `overlap {phase, teams, what}` (start a planned phase's design early), `estimate`, `journeys`, `add`. Phases are named by id (`ph-3`, as `phases status` shows). Done phases are locked.
 - Every proposal needs a `reason`. It waits on the Roadmap for the Project Manager, who accepts, declines or edits it first; the decision comes back to you as a message. Exit criteria are never yours to say: the office records them.
+
+## merge
+
+On a project that is not on GitHub (Mendix Team Server, or local only) there are no pull requests, so reviewed branches go into main through the office:
+
+```bash
+office-workers merge office/ada-1 --review "Checks: npm test → 12 passed; mx check → 0 errors. Files read: javascriptsource/export/page.js; docs/team/development.md"
+```
+
+- Only the member covering Management or the Development Lead, and only where the autonomy level lets the team merge (4 Autonomous). Below it, the command records your review and files a merge request for the Project Manager instead (*Not merged: … Filed a merge request for them*); don't merge with git meanwhile.
+- It merges the branch's **head**, which needs an approving review: one already recorded (the Project Manager's, or a Lead's from an earlier run), or yours with `--review`, held to the same rule as a pull request's `Review:` comment: a `Checks:` list (each command with its result, `npm test → 12 passed`) and a `Files read:` list, on one line or as lists (a `Review:` first line, a `Head: <sha>`, which must be the head, and a `Verdict: approve` are optional; any other verdict refuses). It is refused within 10 minutes of the head's commit, as a pull request merged that soon would be flagged: run it again after the time it names. You can't review a branch with your own commits on it: ask the other one who may merge. A branch that changes only team journals (`docs/team/<team>.md`) needs no review: whoever merges it books it as *journal only*. Nobody merges over an open *Ask for changes*.
+- The office runs mx check at that commit first. *Not merged yet: … mx check at @abc1234* means it is running: run the same command again in a few minutes (your review is kept, no `--review` needed). A failing check refuses; fix it on the branch, and the new head needs its own review.
+- Then the merge is `--no-ff` as the office, pushed to the project's origin without force, recorded with your name, and the team is told *main is now @M*. The review gate counts it as reviewed; on Team Server the office pushes main on. A merge can take minutes on a big app: the command waits up to 12.
+- On a project on GitHub it is refused: open a pull request.
+- On a project made before this command, its CLAUDE.md still says the Lead merges locally with `git merge --no-ff`: the office doesn't rewrite it, but the first time a commit reaches main around the office's merge, the members covering Management and Development are told the new rule, once each.
 
 ## The Firm
 
