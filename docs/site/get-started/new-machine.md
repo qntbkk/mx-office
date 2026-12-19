@@ -84,6 +84,8 @@ A new office opens on **🚀 First-run setup** (`/setup`). It has six steps. Eac
 
 Only admins can do the steps. Everything you set here can be changed later in **⚙️ Settings › 🔌 Connections**, which also has **🚀 Run setup again**.
 
+First-run setup checks what the office needs. What a Mendix project's agents need on top (Java, a real Python 3 rather than the Microsoft Store's stub, the Playwright browser, a PostgreSQL login that works, the toolkit's own doctor.sh) is each project's **🩺 Machine check**, which runs before its team is hired and holds the hires while a row is red ([Machine check](../integrations/toolkit.md#machine-check)). What agents install for a project (a Python, a JDK, a Playwright browser, an installer) the office remembers for the next one, so it isn't downloaded twice ([Tools the office remembers](../using-the-office/tool-memory.md)).
+
 ## One-click setup
 
 On the **Prerequisites** step, **🔧 Fix** on a row fixes that row, and **⚡ Set up everything** runs every fix the check asks for, in order, and stops at the first one that fails, saying why. Nothing runs until you say yes: the office first shows a window with every command it will run and where each program comes from, and only **Install and set up** starts it. The window then shows the progress as it happens. Closing it (✕ or Esc) stops the run.

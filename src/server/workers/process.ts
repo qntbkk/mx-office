@@ -181,11 +181,13 @@ function writeCommands(dataDir: string): string | undefined {
   const dir = path.join(dataDir, 'bin');
   let wrote = false;
   // office-marketplace is `office-workers marketplace …` (bin/office-marketplace.js): asking for a Marketplace package.
+  // office-tools is `office-workers tools …` (bin/office-tools.js): the office's memory of installed tools.
   // office-app and office-journey: an agent's app instance, its journeys and tests (bin/office-app.js; office-journey runs its journey command).
   const commands: [name: string, bin: string, what: string, first: string][] = [
     ['office-queue', 'office-queue', "Agent Office's task queue, for the board agents", ''],
     ['office-workers', 'office-workers', "Agent Office's workers, for every worker", ''],
     ['office-marketplace', 'office-workers', "Agent Office's Add from Marketplace, for every worker", 'marketplace'],
+    ['office-tools', 'office-workers', "Agent Office's memory of installed tools, for every worker", 'tools'],
     ['office-app', 'office-app', "An agent's own app instance, journeys and tests", ''],
     ['office-journey', 'office-app', "An agent's journeys on its app instance (office-app journey)", 'journey'],
   ];

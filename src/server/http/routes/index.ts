@@ -55,6 +55,8 @@ import { testlabRoutes } from './testlab.js';
 import { projectRoutes } from './projects.js';
 import { firstRunRoutes } from './first-run.js';
 import { firstRunFixRoutes } from './first-run-fix.js';
+import { projectPreflightRoutes } from './project-preflight.js';
+import { toolMemoryRoutes } from './tool-memory.js';
 import { testingRoutes } from './testing.js';
 import { stuckRoutes } from './stuck.js';
 import { autonomyPolicyRoutes } from './autonomy-policy.js';
@@ -320,6 +322,10 @@ export const routes: readonly Route[] = [
   expertReadyRoutes.check,
   expertReadyRoutes.fix,
   wizardRoutes.wizard,
+  // 🩺 A project's machine check (project-preflight.ts): the setup panel's Machine check section.
+  projectPreflightRoutes.check,
+  // 🧰 The office's tool memory (tool-memory.ts): the setup panel's Remembered tools section.
+  toolMemoryRoutes.memory,
   briefRoutes.brief,
   sourceFolderRoutes.sourceFolder,
   toolkitRoutes.toolkit,

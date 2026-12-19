@@ -50,6 +50,18 @@ office-workers phases propose <<'EOF'         propose the phases at the Build Pl
 {"reason": "…", "phases": [ … ]}              during Build ({"reason": "…", "ops": [ … ]}): JSON on
 EOF                                           stdin, as the propose_phases / propose_phase_change
                                               MCP tools take it
+office-workers tools find <name> [--version <v>] [--kind <kind>]
+                                              before downloading or installing anything (a tool,
+                                              a library, a browser, an installer): whether the
+                                              office already has it on this computer or cached,
+                                              and the path or command to reuse it
+office-workers tools record --name <name> --kind <kind> [--version <v>] [--path <where installed>]
+      [--command "<how to install or use it>"] [--source <url>] [--file <installer>] [--no-cache]
+      [--note "…"]                            after installing one: what and where, so the next
+                                              project reuses it. --file copies the installer
+                                              into the office's cache (with its sha256)
+office-workers tools list                     everything the office remembers
+                                              (Also: office-tools find|record|list …)
 office-workers firm ask [--team <team>] "question"   (a reviewer) ask the project team; the
                                               answer comes back as your next prompt
 office-workers firm answer <id> "answer"      (a project worker) answer the Firm's question <id>
@@ -81,6 +93,9 @@ office-workers mcp                            serve these as MCP tools on stdio
 | `marketplace list` | This project's Marketplace requests and where each is | |
 | `phases status` | The project's phases and the open proposals | Same as the MCP `phases_status` |
 | `phases propose` | Propose the phases at the Build Plan gate, or a change during Build | JSON on stdin; see [phases](#phases) |
+| `tools find` | Whether the office already has a tool, library, browser or installer, and how to reuse it | `--version` (a prefix), `--kind`; also `office-tools find`; see [tools](#tools) |
+| `tools record` | Tell the office what you installed and where, for the next project | `--name`, `--kind`, `--version`, `--path`, `--command`, `--source`, `--file`, `--no-cache`, `--note`; see [tools](#tools) |
+| `tools list` | Everything the office remembers | |
 | `firm` | The Firm: reviewers ask and report, the team answers | See [The Firm](#the-firm) |
 | `app` | Your app instance, journeys and microflow tests | Same as `office-app`; see [office-app](#office-app) |
 | `mcp` | Serve these as MCP tools on stdio | See [MCP tools](mcp-tools.md) |
@@ -193,6 +208,27 @@ EOF
 - A row and a journey belong to one phase (later phases re-run earlier journeys as regression). `checkpoint` and `publish` default to on.
 - During Build, propose a change with `ops` instead of `phases`: `rename`, `move-rows {rows, to}`, `reorder`, `split`, `merge`, `toggle`, `overlap {phase, teams, what}` (start a planned phase's design early), `estimate`, `journeys`, `add`. Phases are named by id (`ph-3`, as `phases status` shows). Done phases are locked.
 - Every proposal needs a `reason`. It waits on the Roadmap for the Project Manager, who accepts, declines or edits it first; the decision comes back to you as a message. Exit criteria are never yours to say: the office records them.
+
+## tools
+
+The office remembers what its agents installed for its projects on this computer, office-wide ([Tools the office remembers](../using-the-office/tool-memory.md)). Before downloading or installing anything, ask:
+
+```bash
+office-tools find python --version 3.12
+```
+
+- When the office has it, the answer says where it is installed, or where its installer is cached (with its sha256), and the command to reuse it. Use that instead of downloading it again. A name finds its other names too (`python3`, `py`; `jdk`, `temurin`; `chromium`, `chromium-headless-shell`; `psql`, `postgresql`), and `--version` is a prefix (`3.12` finds `3.12.7`).
+- Right after installing one, record it (a relative `--path` or `--file`, and Git Bash's `/c/…`, are made absolute):
+
+```bash
+office-tools record --name chromium-headless-shell --version 1243 --kind playwright \
+  --path "$LOCALAPPDATA/ms-playwright/chromium_headless_shell-1243" \
+  --command "npx playwright-core@1.63.0 install chromium-headless-shell"
+office-tools record --name temurin-jdk --version 21.0.5 --kind java --path "C:/Program Files/Eclipse Adoptium/jdk-21" --file ~/Downloads/temurin-21.msi
+```
+
+- Kinds: `system`, `npm`, `pip`, `playwright`, `java`, `mendix-module`, `mendix-widget`. `--file` copies an installer or archive (`.msi`, `.exe`, `.zip`, `.tar.gz`, `.whl`, `.jar`…) into the office's cache; `--no-cache` doesn't. Never put a password, token or key in any field: URL logins, token parameters and `…PASSWORD=` are taken out before anything is kept.
+- Marketplace modules and widgets never come this way: ask with [`office-marketplace add`](#marketplace). A `mendix-module` or `mendix-widget` record is only a pointer, and `find` names the package library's copy with the `office-marketplace add` line for it.
 
 ## The Firm
 

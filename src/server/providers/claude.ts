@@ -18,6 +18,7 @@ import { noteDispatch } from '../chatter/bus.js';
 import { noteTranscript } from '../convo/index.js';
 import { studioGuardHook } from '../studio/guard.js';
 import { worktreeGuardHook } from '../worktree-guard.js';
+import { buildGuardHook } from '../build-hold/hook.js';
 import type { WorkerHandle } from '../workers/types.js';
 import { truncate } from '../workers/util.js';
 import { approveApiKey, claudeConfigFile, seedTestClaudeConfig, trustFloor } from '../claude-trust.js';
@@ -107,6 +108,9 @@ process.stdin.on('end', () => {
   // Agents' git worktrees only under the floor's .agent-office/worktrees/ (worktree-guard.ts).
   const trees = worktreeGuardHook(dataDir);
   if (trees) hooks.PreToolUse.push(trees);
+  // Build waits for the architecture and the build plan: model writes and Build dispatches held meanwhile (build-hold/).
+  const build = buildGuardHook(dataDir);
+  if (build) hooks.PreToolUse.push(build);
   // Looking at the office's workers doesn't need anyone's say-so; hiring and sending home still asks.
   const permissions = { allow: MCP_ALLOWED };
   writeFileSync(settingsPath, JSON.stringify({ hooks, permissions }, null, 2), { mode: 0o600 });

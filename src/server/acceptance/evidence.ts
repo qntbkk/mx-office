@@ -6,7 +6,7 @@
 // its reason; nothing the office didn't measure is written down as a zero.
 
 import type { AcceptanceDraft, CostSnapshot, EvidenceLine, Exception } from '../../shared/acceptance.js';
-import { STAGE_TITLE as BUDGET_STAGE_TITLE, type StageId } from '../../shared/budget/types.js';
+import { NO_STAGE_LABEL, STAGE_TITLE as BUDGET_STAGE_TITLE, type StageId } from '../../shared/budget/types.js';
 import { safeRelPath, type DeliverablesView } from '../../shared/deliverables.js';
 import type { GhPull } from '../../shared/protocol.js';
 import { ROLE_BY_ID } from '../../shared/roster/roles.js';
@@ -127,7 +127,7 @@ export function costSnapshot(b: BudgetService, ref: FloorRef, now: number): Cost
     unmeteredCalls: days.reduce((s, d) => s + d.unmetered, 0),
     ...(f.settings.total ? { budget: f.settings.total } : {}),
     ...(planned > 0 ? { planned: Math.round(planned * 100) / 100 } : {}),
-    byStage: n.variance.map((v) => ({ stage: v.stage, label: v.stage === '—' ? 'No stage' : `Stage ${v.stage} · ${BUDGET_STAGE_TITLE[v.stage as StageId]}`, actual: v.actual, ...(v.planned > 0 ? { planned: v.planned } : {}) })),
+    byStage: n.variance.map((v) => ({ stage: v.stage, label: v.stage === '—' ? NO_STAGE_LABEL : `Stage ${v.stage} · ${BUDGET_STAGE_TITLE[v.stage as StageId]}`, actual: v.actual, ...(v.planned > 0 ? { planned: v.planned } : {}) })),
     ...(fx.currency && fx.currency !== 'USD' && fx.rate ? { fx: { currency: fx.currency, rate: fx.rate } } : {}),
   };
 }

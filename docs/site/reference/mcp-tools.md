@@ -19,6 +19,8 @@ weight: 2
 | `propose_phases` | **reason**, **phases** (name, goal, rows, journeys, estimate {min, max}, foundation, useCases, days, checkpoint, publish), summary, cutover | `office-workers phases propose` (JSON with `phases`): the phases at the Build Plan gate, for the PM on the Roadmap ([Phased delivery](../using-the-office/phased-delivery.md)) |
 | `propose_phase_change` | **reason**, **ops** (rename, move-rows, reorder, split, merge, toggle, overlap, estimate, journeys, add), summary | `office-workers phases propose` (JSON with `ops`): a change to the approved phases |
 | `phases_status` | none | `office-workers phases status` |
+| `tools_find` | **name**, version, kind | `office-tools find`: whether the office already has a tool, library, browser or installer, and how to reuse it ([Tools the office remembers](../using-the-office/tool-memory.md)) |
+| `tools_record` | **name**, **kind** (system, npm, pip, playwright, java, mendix-module, mendix-widget), version, path, command, source, file, cache, note | `office-tools record` |
 | `app_start` | **commit**, wait, constants (`{"Module.Name": value}`, this run only) | `office-app start --const` |
 | `app_status` | none (its answer has the instance's generated test password, when the project names a seed password constant) | `office-app status` |
 | `app_stop` | none | `office-app stop` |
@@ -29,7 +31,7 @@ weight: 2
 
 ## Allowed without asking
 
-Claude Code workers may call **`list_workers`**, **`escalate`**, **`subagent`** and the app tools (**`app_start`**, **`app_status`**, **`app_stop`**, **`journey_run`**, **`app_smoke`**, **`app_check`**, **`app_test`**) without a permission prompt. The app tools only start, test and stop the office's own copy of the agent's app ([office-app](office-workers-cli.md#office-app)), so asking you for each would be engineering reaching you for nothing. The others ask first, like any tool.
+Claude Code workers may call **`list_workers`**, **`escalate`**, **`subagent`**, the app tools (**`app_start`**, **`app_status`**, **`app_stop`**, **`journey_run`**, **`app_smoke`**, **`app_check`**, **`app_test`**) and the tool memory's **`tools_find`** and **`tools_record`** without a permission prompt. The app tools only start, test and stop the office's own copy of the agent's app ([office-app](office-workers-cli.md#office-app)), so asking you for each would be engineering reaching you for nothing; the tool memory's only read or add to the office's list. The others ask first, like any tool.
 
 > [!NOTE]
 > `escalate` is on the allow list on purpose: an agent should never be stuck on a permission prompt when it's trying to reach you.

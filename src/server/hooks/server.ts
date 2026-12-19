@@ -10,6 +10,7 @@ import { officeWorkers } from './office-workers.js';
 import { officeApp } from '../agent-app/hook.js';
 import { officeFirm } from './firm.js';
 import { officeStudio } from '../studio/guard.js';
+import { officeBuildHold } from '../build-hold/guard.js';
 import { providerHook } from '../providers/index.js';
 import type { AgentProvider } from '../../shared/providers.js';
 
@@ -30,6 +31,8 @@ export async function startHookServer(ctx: Ctx): Promise<{ hookServer: http.Serv
     if (url.pathname.startsWith('/office/firm/')) return officeFirm(ctx, req, res, url);
     // A worker's Studio mode guard held an mxcli write (studio/guard.ts): for the audit log.
     if (url.pathname === '/office/studio') return officeStudio(ctx, req, res, url);
+    // A worker's Build hold guard held a model write or a Build dispatch (build-hold/guard.ts): audited, and the card.
+    if (url.pathname === '/office/build-hold') return officeBuildHold(ctx, req, res, url);
     // Each provider with hooks has its route, /hooks/<provider> (see providers/).
     const route = url.pathname.startsWith('/hooks/') ? url.pathname.slice('/hooks/'.length) : '';
     const hook = providerHook(route);

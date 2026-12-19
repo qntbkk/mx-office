@@ -9,6 +9,9 @@
 // Signing one off is the toolkit's way: a CONFIRMED row for the stage in PROJECT.md's Decisions ("its
 // verdict is a Decisions row, not a file"). The office doesn't edit the team's register under it; the
 // sign-off dialog (ui/signoff/, server/signoff/) tells the lead "Signed off: Stage N" with the exact row.
+//
+// An agent's own waiver is not settled until the Project Manager approves it (holdWaivers, server/stage-gate/):
+// the readers get the verdicts with those stages turned back to what gate-check found under the waiver.
 
 /** gate-check's stages in pipeline order. Rows with other ids (⟳, ?, ⚑, build-ready) aren't stages. */
 export const STAGE_ORDER = ['P', '0', '1', '2', '3', '4', '5', '6', '7'] as const;
@@ -92,6 +95,39 @@ export function manualStageInPlay<T extends VerdictLike>(verdicts: readonly T[])
 /** Whether a verdict waits on you: a MANUAL stage in play and not signed off in the register. Everything that counted MANUAL as "waiting" asks here. */
 export function manualWaiting(verdicts: readonly VerdictLike[], v: VerdictLike, decisions?: readonly { stage: string; status: string }[]): boolean {
   return manualInPlay(verdicts, v.id) && !signedOffIn(decisions, v.id);
+}
+
+/** What a held waiver's stage says instead of gate-check's WAIVED note. */
+export const WAIVER_HELD_TEXT = "Waived by an agent, waiting for the Project Manager's approval: not counted as done";
+
+/** A WAIVED note from the entry mode or build type ("not owed (mode: …)"): the project's shape, never an agent's waiver. */
+const MODE_WAIVER = /\bnot owed \(mode\b/i;
+
+/** What gate-check found under a waiver (its note ends "· underlying check: FAIL"); PENDING when it doesn't say (or the dashboard reader clipped a long note). */
+export function underlyingCheck(detail: string | undefined): 'PENDING' | 'FAIL' {
+  return /underlying check:\s*FAIL\b/i.test(detail ?? '') ? 'FAIL' : 'PENDING';
+}
+
+const heldHere = (v: VerdictLike & { detail?: string }, h: ReadonlySet<string>, m: ReadonlySet<string>) => /^WAIVED$/i.test(v.status) && (MODE_WAIVER.test(v.detail ?? '') ? m : h).has(norm(v.id));
+
+/**
+ * The verdicts with the stages in `held` no longer settled: an agent's adoption or waiver that the Project Manager
+ * hasn't approved (server/stage-gate/, shared/stage-gate.ts heldStages). Such a WAIVED stage reads as what gate-check
+ * found under the waiver (PENDING, or FAIL), so the stage strip, the setup panel, the sign-off card and autonomy by
+ * stage all show the real stage. A waiver from the entry mode or build type ("not owed (mode: …)") is held only for the
+ * stages in `modes`: a `Build type:` or `Entry mode:` line changed mid-project and not approved (heldModeStages). The
+ * same array when nothing is.
+ */
+export function holdWaivers<T extends VerdictLike & { detail?: string }>(verdicts: readonly T[], held: readonly string[] | undefined, modes?: readonly string[]): T[] {
+  if (!held?.length && !modes?.length) return verdicts as T[];
+  const h = new Set((held ?? []).map(norm));
+  const m = new Set((modes ?? []).map(norm));
+  if (!verdicts.some((v) => heldHere(v, h, m))) return verdicts as T[];
+  return verdicts.map((v) => {
+    if (!heldHere(v, h, m)) return v;
+    const under = underlyingCheck(v.detail);
+    return { ...v, status: under, detail: `${WAIVER_HELD_TEXT} (underlying check: ${under})${v.detail ? ` — ${v.detail}` : ''}` };
+  });
 }
 
 /** What a MANUAL stage that isn't in play yet says, on the bar and the setup panel. */

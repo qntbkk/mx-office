@@ -30,6 +30,9 @@ import { startTeamServer } from '../team-server/index.js';
 import { startCardSweep } from '../card-sweep/index.js';
 import { startMergeCheck } from '../merge-check/index.js';
 import { startExpertProof } from '../expert/index.js';
+import { startStageGate } from '../stage-gate/index.js';
+import { startBuildHold } from '../build-hold/index.js';
+import { startProjectPreflight } from '../project-preflight/index.js';
 
 /** The office's own clocks: terminals re-sent to viewers who fell behind, the heartbeat, Studio mode's look at the Mendix floors, Teams notifications and keep-awake. Returns what stops them. */
 export function startTimers(ctx: Ctx): () => void {
@@ -116,6 +119,12 @@ export function startTimers(ctx: Ctx): () => void {
   const stopMergeCheck = startMergeCheck(ctx);
   // Expert projects: the session branch taken, auto-commits and background pushes (expert/).
   const stopExpert = startExpertProof(ctx);
+  // An agent's adoption or stage waiver: an urgent card, and its stages not counted as done until the PM approves (stage-gate/).
+  const stopStageGate = startStageGate(ctx);
+  // Build waits for the architecture and the build plan (the floor's marker, the agents' guard), and a stage the office can't tell gets a card (build-hold/).
+  const stopBuildHold = startBuildHold(ctx);
+  // The project machine check's card: its answer (check again, or leave it for now) looked at (project-preflight/).
+  const stopPreflight = startProjectPreflight(ctx);
 
   return () => {
     stopRuns();
@@ -147,6 +156,9 @@ export function startTimers(ctx: Ctx): () => void {
     stopCardSweep();
     stopMergeCheck();
     stopExpert();
+    stopStageGate();
+    stopBuildHold();
+    stopPreflight();
     clearInterval(heartbeat);
     clearInterval(resync);
   };
