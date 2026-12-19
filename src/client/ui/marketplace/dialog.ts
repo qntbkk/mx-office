@@ -1,7 +1,8 @@
 // "Use a package file…" for a Marketplace request: the PM picks a .mpk they downloaded from the Marketplace
 // website (an upload from this browser), or gives its path on the office's machine. The office checks it is a
-// Mendix package of the kind, name and version asked for (a wrong one is refused, said here, nothing changed)
-// before it places and commits it. ✕ top right; ✕ or Esc gives focus back to the button that opened it.
+// Mendix package of the version asked for (another version, or not a package, is refused, said here, recorded,
+// nothing changed in the project); one whose name or kind only differs closes the dialog and the card offers
+// "Use it as …" (one confirm). Then it places and commits it. ✕ top right; ✕ or Esc gives focus back to the button that opened it.
 
 import type { MarketplaceRequest } from '../../../shared/marketplace';
 import { askWords } from '../../../shared/marketplace';
@@ -28,7 +29,7 @@ export function openPackageDialog(floor: string, r: MarketplaceRequest, back?: H
       h(
         'div.mk-body',
         {},
-        h('p', {}, `Download the .mpk from the item’s page on the Mendix Marketplace (item ${r.id}), then pick it here. The office checks it is ${want} before it adds it to ${r.branch ?? `${r.by.name}’s folder`} and commits it as the office. No token is needed.`),
+        h('p', {}, `Download the .mpk from the item’s page on the Mendix Marketplace (item ${r.id}), then pick it here. The office checks it is ${want} before it adds it to ${r.branch ?? `${r.by.name}’s folder`} and commits it as the office (when only its name or kind differs, the card asks you to confirm it as what it really is). No token is needed.`),
         h('label.mk-row', {}, h('span', {}, 'Package file'), file),
         h('label.mk-row', {}, h('span', {}, 'Or a path'), where),
         msg,

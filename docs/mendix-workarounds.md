@@ -11,7 +11,9 @@ Every escalation that asks for a Studio Pro hand-add, or says mxcli can't do som
 section (each attempt with its exact error), or the office hands it back to the agent. Before escalating:
 `mxcli syntax <topic>`; `mxcli widget list -p <app>.mpr` / `mxcli widget describe <name> -p <app>.mpr`;
 `mxcli marketplace search "<what>"` (a pluggable widget or module that does it: ask for it with
-`office-marketplace add`, never install it yourself); `--engine legacy` for a
+`office-marketplace add`, never install it yourself; `--name` is the package's own name, which is often not
+the listing title: item 726 "Excel Exporter" is module `XLSReport`, and when the package says otherwise the
+Project Manager confirms it as what it is and the office tells you the real name); `--engine legacy` for a
 write the default engine refuses; `mxcli check -p <app>.mpr` with the attempt; and this list.
 
 One entry per problem, in this format (no customer content: a project or escalation id at most):
@@ -28,14 +30,20 @@ One entry per problem, in this format (no customer content: a project or escalat
 - **Why mxcli can't do it directly:** Studio Pro's built-in Image uploader and File manager aren't placeable
   with mxcli: `imageuploader` / `fileuploader` in MDL give `MDL-WIDGET25` ("not a widget in this project")
   in a plain Mendix 11.12.4 app.
-- **Workaround:** get Mendix's pluggable **File Uploader** widget from the Marketplace (content 235351,
-  Apache-2.0) through the office, then place it in MDL:
-  1. `office-marketplace add --id 235351 --kind widget --version <x.y.z> --name com.mendix.widget.web.FileUploader --why "…"`.
-     The Project Manager approves it on Needs you; the office downloads it (or takes a package file the PM
-     picked), checks it and commits `widgets/com.mendix.widget.web.FileUploader.mpk` to your branch, then tells
-     you. Never install it yourself and never ask for a token (a test office has none).
-  2. `mxcli widget init -p <app>.mpr`. The `.mpk` in `widgets/` alone is not enough: `MDL-WIDGET25` stays until
-     `widget init` has extracted its definition.
+- **Workaround:** get Mendix's pluggable **File Uploader** from the Marketplace (content 235351, Apache-2.0)
+  through the office, then place its widget in MDL:
+  1. `office-marketplace add --id 235351 --kind module --name FileUploader --why "…"`. File Uploader 2.6 and
+     later is a **module** package (`FileUploader`) that brings its widget along
+     (`com.mendix.widget.web.fileuploader.FileUploader`); 2.5 and earlier were widget packages
+     (`--kind widget --name FileUploader --version 2.4.1`). The module name inside a package is often not the
+     listing title: if the package says otherwise, the Project Manager confirms it as what it really is in one
+     click and the office tells you the real name, so don't ask again. The Project Manager approves it on Needs
+     you; the office downloads it (or takes a package file the PM picked), checks it and installs the module
+     with its widget into your app (only when your app has no uncommitted changes: commit first), or, for a
+     widget package, commits `widgets/com.mendix.widget.web.FileUploader.mpk`, then tells you.
+     Never install it yourself and never ask for a token (a test office has none).
+  2. `mxcli widget init -p <app>.mpr`. The widget's `.mpk` in `widgets/` alone is not enough: `MDL-WIDGET25`
+     stays until `widget init` has extracted its definition.
   3. `mxcli widget describe fileuploader -p <app>.mpr` for its properties.
   4. `fileuploader` in the page's MDL, inside a data view of the context object, bound to an entity that
      specialises `System.FileDocument` (files; `uploadMode: 'images'` and `associatedImages` for `System.Image`
@@ -62,6 +70,7 @@ One entry per problem, in this format (no customer content: a project or escalat
   a neutral sample app: `MDL-WIDGET25` with the package in `widgets/` before `widget init`; `mxcli check`
   passed after it; `mx check` 0 errors and `mxbuild` built the package with the page above. (Without
   `associatedFiles` and a create action `mx check` says CE0642.) The upload itself in a running app: not
-  verified by the office.
+  verified by the office. File Uploader 2.6.0 read from its package file (Dec 2026): a module package
+  `FileUploader` bundling widget package 2.6.0; its install through the office not verified end to end yet.
 - **Source:** A migration project, the Lead Developer's "Studio Pro hand-add needed: photo upload control" escalation
   (16 Oct 2026).

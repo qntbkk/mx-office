@@ -1,0 +1,16 @@
+{
+  "contentId": 235351,
+  "publisher": "Mendix",
+  "type": "Module",
+  "categories": [{ "name": "Utility" }],
+  "supportCategory": "Platform",
+  "licenseUrl": "https://www.apache.org/licenses/LICENSE-2.0",
+  "isPrivate": false,
+  "latestVersion": {
+    "name": "File Uploader",
+    "versionId": "00000000-0000-0000-0000-000000000001",
+    "versionNumber": "2.6.0",
+    "minSupportedMendixVersion": "10.24.0",
+    "publicationDate": "2026-11-02T00:00:00Z"
+  }
+}

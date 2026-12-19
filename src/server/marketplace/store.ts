@@ -5,7 +5,7 @@
 import path from 'node:path';
 import { loadJson } from '../durable/read.js';
 import { writeTextDurable } from '../durable/write.js';
-import type { MarketplaceRequest } from '../../shared/marketplace.js';
+import { marketplaceOpen, type MarketplaceRequest } from '../../shared/marketplace.js';
 
 /** At most this many requests per project are kept (the oldest finished ones go first). */
 const KEPT = 200;
@@ -43,7 +43,7 @@ export class MarketplaceStore {
     if (i >= 0) list[i] = r;
     else list.push(r);
     while (list.length > KEPT) {
-      const old = list.findIndex((x) => x.status !== 'pending' && x.status !== 'working');
+      const old = list.findIndex((x) => !marketplaceOpen(x.status));
       list.splice(old >= 0 ? old : 0, 1);
     }
     await writeTextDurable(this.file(r.floor), JSON.stringify({ requests: list }));

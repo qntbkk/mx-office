@@ -12,8 +12,12 @@ export const MARKETPLACE_USAGE = `  office-workers marketplace add --id <content
                                                 office downloads it (or takes a package file the PM
                                                 picks), checks it and commits it to your branch, then
                                                 tells you. --name is the package's own name to check
-                                                the file against (a widget id or package name like
-                                                com.mendix.widget.web.FileUploader, a module name).
+                                                the file against (a widget id or package name, a
+                                                module name): often NOT the listing title (item 726
+                                                "Excel Exporter" is module XLSReport; File Uploader,
+                                                235351, is module FileUploader). If the package says
+                                                otherwise, the PM confirms it as what it really is
+                                                and the office tells you the real name.
                                                 Never install one yourself or ask for a token.
                                                 (Also: office-marketplace add …)
   office-workers marketplace list               this project's Marketplace requests and where each is`;
@@ -61,7 +65,7 @@ export function formatMarketplace(answer, op) {
   if (op === 'list') {
     const rs = answer?.requests ?? [];
     const head = `${rs.length} Marketplace request${rs.length === 1 ? '' : 's'}${answer?.canDownload ? '' : ' (the office can’t download itself here: the PM picks a package file)'}`;
-    return [head, ...rs.map((r) => `${r.rid}  ${r.kind} ${r.name ?? r.id} ${r.version ?? '(latest)'} · ${r.status}${r.commit ? ` · commit ${String(r.commit).slice(0, 7)}` : ''}${r.branch ? ` · ${r.branch}` : ''} · ${r.by}${r.note ? ` · ${r.note}` : ''}`)].join('\n');
+    return [head, ...rs.map((r) => `${r.rid}  ${r.kind} ${r.name ?? r.id} ${r.version ?? '(latest)'} · ${r.status}${r.commit ? ` · commit ${String(r.commit).slice(0, 7)}` : ''}${r.branch ? ` · ${r.branch}` : ''} · ${r.by}${r.actual ? ` · the package is ${r.actual}` : ''}${r.note ? ` · ${r.note}` : ''}`)].join('\n');
   }
   return answer?.note ?? `Asked (${answer?.request?.rid ?? ''}).`;
 }
@@ -70,10 +74,11 @@ export const MARKETPLACE_TOOL = {
   name: 'marketplace_add',
   title: 'Ask for a Mendix Marketplace widget or module',
   description:
-    'Asks the Project Manager to add a Mendix Marketplace widget or module to your branch, e.g. the File Uploader widget (content id 235351) when mxcli says MDL-WIDGET25 "… package not in widgets/". ' +
+    'Asks the Project Manager to add a Mendix Marketplace widget or module to your branch, e.g. File Uploader (content id 235351, now module FileUploader, which brings its widget along) when mxcli says MDL-WIDGET25 "… package not in widgets/". ' +
     'You never download or install it yourself and never need a Mendix token: the request shows on the Needs-you card; once approved, the office downloads it with its own credential (or takes a package file the PM picked from the Marketplace website), ' +
     'checks the package (kind, name, version), commits it to your branch as the office and tells you in a message. Then run `mxcli widget init -p <app>.mpr` and use the widget in MDL. ' +
-    "Give name (the package's own name: a widget id or package name like com.mendix.widget.web.FileUploader, a module's name) so a package file can be checked against it. Don't wait: carry on with what doesn't need it.",
+    "Give name (the package's own name: a module's name, or a widget id or package name) so a package file can be checked against it. The module name inside a package is often not the listing title (item 726 \"Excel Exporter\" is module XLSReport): " +
+    "when the package says otherwise, the Project Manager confirms it as what it really is in one click and the office tells you the real name; don't ask again. Don't wait: carry on with what doesn't need it.",
   inputSchema: {
     type: 'object',
     properties: {

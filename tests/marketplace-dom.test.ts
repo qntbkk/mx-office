@@ -3,8 +3,11 @@
 // stylesheet and a fake office: the item, version, publisher and licence; Download and add off with why when
 // the office has no token it may use, on (posting approve) when it has; Use a package file… with ✕ top right and
 // Esc/✕ giving focus back; a refused file said in the dialog, a good one closing it; Decline with the PM's words;
-// members see no buttons; I've done it / Can't now sending the note typed; phone width without a horizontal
-// scroll. MARKETPLACE_SHOTS=<folder> saves screenshots.
+// members see no buttons; a package kept because only its name differs showing ONE button, "Add it as module
+// XLSReport", plus Decline; a hard failure offering Ask again as … and no Download; I've done it / Can't now
+// sending the note typed; a package the office library holds ("Add from the office library", on without a token);
+// a module that needs another first offering "Ask for <Module>" (posts need, the card stays); the library's
+// section (read-only rows, an admin's Remove); phone width without a horizontal scroll. MARKETPLACE_SHOTS=<folder> saves screenshots.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs';
@@ -29,6 +32,13 @@ function sheets(dir: string): string[] {
 }
 
 const REQ: MarketplaceRequest = { rid: 'mkt_a1', floor: 'demo', id: '235351', kind: 'widget', version: '2.5.1', name: 'com.mendix.widget.web.FileUploader', status: 'pending', by: { id: 'w1', name: 'Rhea' }, folder: 'C:/office/demo/wt', branch: 'dev/receipts', at: Date.now() - 60_000, why: 'receipt upload on the expense form', info: { title: 'File Uploader', publisher: 'Example Co', licence: 'Apache 2.0' } };
+const PKG = { kind: 'module' as const, name: 'XLSReport', version: '8.3.3', versionFrom: 'file name' as const, widgetIds: [], sha256: 'ab'.repeat(32), bytes: 1000 };
+const KEPT: MarketplaceRequest = { ...REQ, rid: 'mkt_k1', id: '726', kind: 'module', version: '8.3.3', name: 'SheetExporter', status: 'confirm', info: { title: 'Sheet Exporter', publisher: 'Example Co' }, resolved: { pkg: PKG, what: 'name', why: 'This package is XLSReport, not SheetExporter', how: 'download', name: 'item-726.mpk', by: 'Pat', at: 1 } };
+const HARD: MarketplaceRequest = { ...REQ, rid: 'mkt_h1', status: 'failed', note: 'This package is version 2.4.1, and the request is for 2.5.1', failure: { hard: true, why: 'This package is version 2.4.1, and the request is for 2.5.1', pkg: { kind: 'widget', name: 'FileUploader', version: '2.4.1', widgetIds: ['com.example.widget.web.fileuploader.FileUploader'], sha256: 'cd'.repeat(32), bytes: 10 }, told: true, at: 1 } };
+const NEEDS: MarketplaceRequest = { ...REQ, rid: 'mkt_n1', id: '726', kind: 'module', version: '8.3.3', name: 'XLSReport', status: 'failed', note: 'XLSReport needs module MxModelReflection first', failure: { hard: false, why: 'XLSReport needs module MxModelReflection first', pkg: PKG, told: true, at: 1, needs: ['MxModelReflection'] } };
+const LIB: MarketplaceRequest = { ...REQ, rid: 'mkt_l1', library: { version: '2.5.1', source: 'download', firstAt: Date.UTC(2026, 11, 18), project: 'Timesheets' } };
+const LIBRARY = { admin: true, bytes: 21_300_000, maxBytes: 2 * 1024 ** 3, entries: [{ contentId: '726', key: '8.3.3', version: '8.3.3', kind: 'module', name: 'XLSReport', widgetIds: [], title: 'Sheet Exporter', file: 'XLSReport-v8.3.3.mpk', sha256: 'ab'.repeat(32), bytes: 21_300_000, source: 'download', by: 'Pat', firstAt: Date.UTC(2026, 11, 18), lastAt: Date.UTC(2026, 11, 19), projects: ['p1', 'p2'], uses: 2, project: 'Timesheets' }] };
+const oneView = (r: MarketplaceRequest): MarketplaceView => ({ floor: 'demo', admin: true, canDownload: true, requests: [r] });
 const viewOf = (canDownload: boolean): MarketplaceView => ({ floor: 'demo', admin: true, canDownload, ...(canDownload ? {} : { noDownload: 'This is a test office: it holds no Mendix token. Use a package file instead.' }), requests: [REQ] });
 function cardOf(v: MarketplaceView): DecisionCard {
   const [c] = marketplaceCandidates(v, 'demo');
@@ -45,9 +55,10 @@ const chrome = findChrome();
 test('in a browser: the approve card, the package-file dialog (✕, Esc, focus), Decline with words, members, action-card words, phone width', { skip: chrome ? false : 'no Chromium here' }, async () => {
   const out = await build({
     stdin: {
-      contents: `import { marketplaceCard } from './marketplace/card'; import { handsOnCard } from './portal/decision-card';
+      contents: `import { marketplaceCard } from './marketplace/card'; import { handsOnCard } from './portal/decision-card'; import { marketplaceLibrarySection } from './marketplace/library';
         const ctx = (admin) => ({ floor: 'demo', admin, leadName: 'Barbara', go() {}, ask() { return true; }, done(c, what) { window.doneWith = what; } });
         window.T = { show(card, admin) { const host = document.getElementById('host'); host.replaceChildren(marketplaceCard(card, ctx(admin))); },
+                     lib() { const host = document.getElementById('host'); host.replaceChildren(marketplaceLibrarySection()); },
                      hands(card) { const host = document.getElementById('host'); host.replaceChildren(handsOnCard(card, ctx(true))); } };`,
       resolveDir: path.join(root, 'src/client/ui'),
       loader: 'ts',
@@ -79,11 +90,17 @@ test('in a browser: the approve card, the package-file dialog (✕, Esc, focus),
         posted.push({ path: `${u.pathname}?${u.searchParams}`, body: (r.request().postDataBuffer() ?? Buffer.alloc(0)).length });
         return r.fulfill({ status: uploadAnswer.status, contentType: 'application/json', body: JSON.stringify(uploadAnswer.body) });
       }
+      if (u.pathname === '/api/marketplace/library') return r.fulfill({ contentType: 'application/json', body: JSON.stringify(LIBRARY) });
+      if (u.pathname === '/api/marketplace/library/remove') {
+        posted.push({ path: u.pathname, body: JSON.parse(r.request().postData() ?? '{}') });
+        return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ ...LIBRARY, bytes: 0, entries: [] }) });
+      }
       if (u.pathname === '/api/marketplace/action' || u.pathname === '/api/decisions/action') {
         const b = JSON.parse(r.request().postData() ?? '{}');
         posted.push({ path: u.pathname, body: b });
         if (u.pathname === '/api/decisions/action') return r.fulfill({ contentType: 'application/json', body: '{}' });
-        return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ request: b.action === 'decline' ? { ...REQ, status: 'declined' } : added, view: viewOf(true) }) });
+        const answer = b.action === 'need' ? { ...REQ, rid: 'mkt_dep', id: '69', kind: 'module', name: 'MxModelReflection', status: 'pending' } : b.action === 'decline' ? { ...REQ, status: 'declined' } : b.action === 'reask' ? { ...REQ, rid: 'mkt_new', version: '2.4.1', name: 'FileUploader', status: 'pending' } : { ...added, rid: b.rid };
+        return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ request: answer, view: viewOf(true) }) });
       }
       return r.fulfill({ status: 404, body: '' });
     });
@@ -143,6 +160,58 @@ test('in a browser: the approve card, the package-file dialog (✕, Esc, focus),
     await page.click('.mk-decline');
     await page.waitForFunction(`window.doneWith === 'Declined'`);
     assert.deepEqual(posted.at(-1), { path: '/api/marketplace/action', body: { floor: 'demo', rid: 'mkt_a1', action: 'decline', words: 'Not in this phase: keep the read-only list' } });
+
+    // A package kept because only its name differs: the real facts, ONE primary button and Decline; it posts confirm.
+    await T(`T.show(${JSON.stringify(cardOf(oneView(KEPT)))}, true)`);
+    const kept = await T<string>(`document.querySelector('.mk-card').innerText`);
+    assert.match(kept, /Add module XLSReport \(item 726\) to dev\/receipts\?/);
+    assert.match(kept, /In the package: module XLSReport 8\.3\.3/);
+    assert.match(kept, /Asked for as: module SheetExporter/);
+    assert.deepEqual(await T<string[]>(`[...document.querySelectorAll('.mk-card button')].map((b) => b.textContent)`), ['Add it as module XLSReport', 'Decline: tell Rhea']);
+    assert.equal(await T<number>(`document.querySelectorAll('.mk-card button.primary').length`), 1);
+    if (shots) await (await page.$('.mk-card'))!.screenshot({ path: path.join(shots, 'marketplace-confirm.png') });
+    await page.click('.mk-confirm');
+    await page.waitForFunction(`window.doneWith === 'Added · commit abcdef1'`);
+    assert.deepEqual(posted.at(-1), { path: '/api/marketplace/action', body: { floor: 'demo', rid: 'mkt_k1', action: 'confirm' } });
+
+    // A hard failure: no Download again; Ask again as what the package is (posts reask), a package file, Decline.
+    await T(`T.show(${JSON.stringify(cardOf(oneView(HARD)))}, true)`);
+    assert.equal(await T<boolean>(`!!document.querySelector('.mk-download')`), false, 'no Download again');
+    assert.equal(await T<string>(`document.querySelector('.mk-reask').textContent`), 'Ask again as widget FileUploader 2.4.1');
+    assert.ok(await T<boolean>(`!!document.querySelector('.mk-file') && !!document.querySelector('.mk-decline')`));
+    await page.click('.mk-reask');
+    await page.waitForFunction(`window.doneWith === 'Asked again'`);
+    assert.deepEqual(posted.at(-1), { path: '/api/marketplace/action', body: { floor: 'demo', rid: 'mkt_h1', action: 'reask' } });
+
+    // A package the office library holds, no token: "Add from the office library", on, said on the card; posts approve.
+    await T(`T.show(${JSON.stringify(cardOf({ ...viewOf(false), requests: [LIB] }))}, true)`);
+    const lib = await T<string>(`document.querySelector('.mk-card').innerText`);
+    assert.match(lib, /From the office library \(2\.5\.1, downloaded 2026-12-18 for Timesheets\)/);
+    assert.doesNotMatch(lib, /This is a test office/, 'no "no token" note when the library has it');
+    assert.equal(await T<string>(`document.querySelector('.mk-download').textContent`), 'Add from the office library');
+    assert.equal(await T<boolean>(`document.querySelector('.mk-download').disabled`), false);
+    await page.click('.mk-download');
+    await page.waitForFunction(`window.doneWith === 'Added · commit abcdef1'`);
+    assert.deepEqual(posted.at(-1), { path: '/api/marketplace/action', body: { floor: 'demo', rid: 'mkt_l1', action: 'approve' } });
+
+    // Needs another module first: "Ask for MxModelReflection" posts need with the name; the card stays, says so.
+    await T(`window.doneWith = undefined; T.show(${JSON.stringify(cardOf(oneView(NEEDS)))}, true)`);
+    assert.match(await T<string>(`document.querySelector('.mk-card').innerText`), /Needs first: module MxModelReflection/);
+    assert.deepEqual(await T<string[]>(`[...document.querySelectorAll('.mk-card button')].map((b) => b.textContent)`), ['Download and add', 'Ask for MxModelReflection', 'Use a package file…', 'Decline: tell Rhea']);
+    await page.click('.mk-need');
+    await page.waitForFunction(`/Asked for module MxModelReflection/.test(document.querySelector('.mk-card .mk-msg').textContent)`);
+    assert.deepEqual(posted.at(-1), { path: '/api/marketplace/action', body: { floor: 'demo', rid: 'mkt_n1', action: 'need', name: 'MxModelReflection' } });
+    assert.equal(await T<unknown>(`window.doneWith`), undefined, 'the card stays');
+    if (shots) await (await page.$('.mk-card'))!.screenshot({ path: path.join(shots, 'marketplace-needs.png') });
+
+    // The library's section: its rows, read-only facts; an admin's Remove posts the entry's id and key.
+    await T(`T.lib()`);
+    await page.waitForSelector('.mk-lib-row');
+    assert.match(await T<string>(`document.querySelector('#cx-mklib').innerText`), /module XLSReport 8\.3\.3 · item 726 \(Sheet Exporter\) · downloaded 2026-12-18 for Timesheets · used 2× in 2 projects/);
+    if (shots) await (await page.$('#cx-mklib'))!.screenshot({ path: path.join(shots, 'marketplace-library.png') });
+    await page.click('.mk-lib-rm');
+    await page.waitForFunction(`/Nothing kept yet/.test(document.querySelector('#cx-mklib').innerText)`);
+    assert.deepEqual(posted.at(-1), { path: '/api/marketplace/library/remove', body: { contentId: '726', key: '8.3.3' } });
 
     // A member: reads it, no buttons.
     await T(`T.show(${JSON.stringify(cardOf(viewOf(true)))}, false)`);
