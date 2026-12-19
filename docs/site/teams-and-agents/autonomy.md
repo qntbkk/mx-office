@@ -15,6 +15,10 @@ The **autonomy level** decides how often the agents on a project need you. A new
 | **3 Delegated** | milestones, repeated failures, budget risk | merges, milestones, client milestones, budget | 3 | urgent |
 | **4 Autonomous** | only critical things | client milestones, budget | 3 | critical |
 
+## Helper hires
+
+An agent hiring an extra worker outside the team (`office-workers hire`, `hire_worker`) needs your approval **at every level** by default: the hire waits on a card with the model and its estimated cost ([Helper hires](team-model.md#helper-hires)). The row is its own table (`src/shared/roster/helper-hires.ts`), off at levels 1 to 4. Per project, **Let agents hire without asking** under ✅ Approvals overrides it; **Ask me first again** goes back to the level's row (audited as `roster.helper-hires`).
+
 ## Always escalated
 
 Whatever the level, these always reach you: **security**, **data loss**, **client milestone**, **budget overrun**, and **blocked with no way forward**. And whatever the level, **you have the final say**.

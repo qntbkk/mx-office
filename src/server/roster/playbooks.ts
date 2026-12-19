@@ -21,7 +21,7 @@ import { deliverablesBrief } from './deliverables-brief.js';
 import { toolkitHas } from '../toolkit-pin/features.js';
 import { PROCESS_MAP_SKILL } from '../../shared/process-map.js';
 import { toolkitDir as officeToolkitDir } from '../connections/store.js';
-import { alsoCovers, covers, isIdentity, managerOf, subagentDefsOf, writerOf, type Coverage } from '../../shared/roster/coverage.js';
+import { alsoCovers, covers, isIdentity, managerOf, subagentDefsOf, TEAM_OWNER, writerOf, type Coverage } from '../../shared/roster/coverage.js';
 import { coverLines, coverTeamLine, QUESTIONS_LINE } from './playbook-cover.js';
 import { blockerLines } from './playbook-blockers.js';
 import { TRY_FIRST, workaroundFiles } from './playbook-workarounds.js';
@@ -59,6 +59,8 @@ export interface PlaybookContext {
   maxSubagents?: number;
   /** Who covers each team (shared/roster/coverage.ts); missing or each team covering itself: the Enterprise Playbook as before. */
   coverage?: Coverage;
+  /** The project's team as the Team tab shows it (server/roster/coverage.ts teamOf): the team line names no one else. */
+  team?: readonly RoleId[];
   /** The project's toolkit folder: its pin (toolkit-pin/) and the commit, when it's pinned; else the shared clone. */
   toolkit?: { dir: string; sha?: string };
   /** The floor's sources/ folder (the input documents, git-ignored) on the office's machine, when it has one: whoever does the analysis is told to read and inventory it there. */
@@ -197,7 +199,7 @@ function roleSpecific(role: RoleDef, ctx: PlaybookContext): string[] {
         '- When the office tells you about new escalations, note them in `docs/team/management.md` and put them in the next standup summary; never answer one yourself: the Project Manager answers on the project console and the office sends the answer to whoever raised it.',
         '- Escalate yourself (`office-workers escalate`) only what affects the whole project: a cross-team conflict, a slipping milestone, the budget — and any question of your own for the Project Manager (never ask it in your chat).',
         '- When the office tells you the Project Manager\'s decisions on proposals, note them in `docs/team/management.md` and tell the Lead concerned through its journal (or `office-workers tell` if it is hired and the decision is urgent).',
-        '- Hiring: Leads are hired from the office\'s Team tab with their fixed names. Do not hire extra workers for a Lead\'s job; a Lead may hire one only for real parallel work (e.g. two test suites).',
+        '- Hiring: Leads are hired from the office\'s Team tab with their fixed names; never hire one yourself (a worker you hire is not that Lead, whatever its prompt says). Do not hire extra workers for a Lead\'s job; a Lead may ask for one only for real parallel work (e.g. two test suites). On a project with a team an agent\'s hire (`office-workers hire --reason "…"`, or `hire_worker`) does not start: the Project Manager approves it on a card showing the reason, the model and its estimated cost, and the answer comes back to the asker as a message. Wait for it and never ask twice; a worker hired this way is tagged off-team.',
       ];
     case 'lead-designer':
       return ['## Design', '- Every page follows the Atlas design system and the agreed wireframes. Review design changes and record approvals (or what must change) in `docs/team/design.md`.', ...(ctx.designBound ? [DESIGN_BOUND] : []), '- Hand page specs to the Lead Developer; never build pages yourself.', TRY_FIRST];
@@ -254,7 +256,8 @@ export function playbook(roleId: RoleId, ctx: PlaybookContext): string {
   const team = subs.length
     ? [...subs.map((s) => `- **${named[s.id] ? `${named[s.id]}, your ${s.title}` : s.title}** — the \`${s.id}\` subagent (\`.claude/agents/${s.id}.md\`): ${s.does}`), ...(subs.some((s) => named[s.id]) ? [NAMES_LINE] : [])].join('\n')
     : '- No subagents: you coordinate the Leads.';
-  const who = ROLES.filter((r) => !shaped || covers(c!, r.id)).map((r) => `${r.title}: ${ctx.names[r.id]}`).join(' · ');
+  // The team line: the Team tab's members that cover a team (an Enterprise team's five, never the Solo Lead it doesn't have).
+  const who = ROLES.filter((r) => (ctx.team?.includes(r.id) ?? true) && covers(c ?? TEAM_OWNER, r.id)).map((r) => `${r.title}: ${ctx.names[r.id]}`).join(' · ');
   const relayNote = !shaped || managerOf(c!) === 'pm' ? 'the Project Coordinator is an agent that coordinates the Leads and relays escalations to them.' : managerOf(c!) === roleId ? 'there is no Project Coordinator: you cover Management.' : `there is no Project Coordinator: ${ctx.names[managerOf(c!)]} covers Management.`;
   return [
     '---',

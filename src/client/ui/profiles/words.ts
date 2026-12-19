@@ -38,6 +38,28 @@ export function hireOrder(list: readonly ProfileView[], floor: string, role: Rol
   return [...others].sort((a, b) => held(a) - held(b) || here(a) - here(b) || FREE_FIRST[a.where.kind] - FREE_FIRST[b.where.kind] || a.label.localeCompare(b.label));
 }
 
+/**
+ * Whether a profile is this project's for the hire dialog: it holds or held a seat here, or has never been on
+ * any project. The rest belong to other projects and show only behind "Show agents from other projects".
+ */
+export function ofThisProject(p: ProfileView, floor: string): boolean {
+  if (p.where.kind !== 'free') return p.where.floor === floor || p.assignments.some((a) => a.floor === floor);
+  return !p.assignments.length || p.assignments.some((a) => a.floor === floor);
+}
+
+/** The project badge of an agent from another project: where it is now, else where it last was. */
+export function projectBadge(p: ProfileView): string | undefined {
+  return p.where.kind !== 'free' ? p.where.project : p.assignments.at(-1)?.project;
+}
+
+/** The hire dialog's rows: this project's agents, and the other projects' too when `others` (each list in hireOrder's order). */
+export function pickerRows(list: readonly ProfileView[], floor: string, role: RoleId, others: boolean): { rows: ProfileView[]; hidden: number } {
+  const all = hireOrder(list, floor, role);
+  const here = all.filter((p) => ofThisProject(p, floor));
+  const away = all.filter((p) => !ofThisProject(p, floor));
+  return others ? { rows: [...here, ...away], hidden: 0 } : { rows: here, hidden: away.length };
+}
+
 /** The Move confirmation's lines: the effect on the source project, then here. */
 export function moveLines(n: NeedsMove): string[] {
   const src = `${n.from.project}`;

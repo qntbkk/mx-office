@@ -15,7 +15,10 @@ office-workers list [--json]                  everyone at a desk on this floor: 
 office-workers hire [options] <<'EOF'         hire a worker at a free desk; its task on stdin
 …the task…                                    (or --prompt "…"). Options: --provider <name>
 EOF                                           --model <m> --effort <e> --desk <id> --issue <n>
-                                              --no-worktree
+                                              --reason "…" --no-worktree. On a project with a
+                                              team it waits for the Project Manager's approval
+                                              (they see the model and its cost): you are told
+                                              the answer as a message
 office-workers home <name|id>... [--cleanup auto|keep|worktree|all]
                                               send workers home. auto (the default) deletes each
                                               one's worktree and branch unless they hold work
@@ -69,7 +72,7 @@ office-workers mcp                            serve these as MCP tools on stdio
 | Command | Does | Notes |
 |---|---|---|
 | `list` | Everyone at a desk on this project | A merged PR means *free to go home* |
-| `hire` | Hire a worker at a free desk | `--provider`, `--model`, `--effort low\|medium\|high\|xhigh\|max`, `--desk`, `--issue`, `--no-worktree`; task on stdin or `--prompt` |
+| `hire` | Hire a worker at a free desk | `--provider`, `--model`, `--effort low\|medium\|high\|xhigh\|max`, `--desk`, `--issue`, `--reason "…"`, `--no-worktree`; task on stdin or `--prompt`. On a project with a team the worker does not start: the Project Manager gets an approval card (who asks, the reason, the model, the estimated cost per hour and per busy day, the desk) and the command prints *Asked the Project Manager to approve hiring a helper on &lt;model&gt; (hire-…); wait for the answer.* The answer comes back as a message: on approval, who was hired, where and on which branch; on rejection, why. Asking again for the same task says it already asked; at most 3 hires per agent wait at once. See [Helper hires](../teams-and-agents/team-model.md#helper-hires) |
 | `home` | Send workers home | `--cleanup auto\|keep\|worktree\|all`; `--merged` for everyone whose PR merged |
 | `tell` | Type a prompt to a worker | Prompt on stdin or `--prompt`. Held until its turn is over when it has a question open in its terminal (kept across an office restart, let go after 24 hours); at most 5 to the same worker in 10 minutes; refused while the project's cost cap is reached. The answer says only what the office knows: *Queued for &lt;name&gt;* (it's mid-turn; the message goes in when that turn ends), *Typed into &lt;name&gt;'s terminal; the office will confirm when &lt;name&gt; receives it*, or *Received by &lt;name&gt;*, never *Told* before then. An empty message, or one that is only a marker or an untouched *About "…":* prefill, is refused: *Nothing to send: the message was empty* |
 | `pr` | Link a pull request to a worker (yours without `--worker`) | `--none` unlinks |

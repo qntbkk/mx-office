@@ -39,18 +39,20 @@ import { applyStageAutonomy, stageOf } from './stage-autonomy.js';
 import { StandupRunner } from './standup-run.js';
 import { proposalAt } from './standup.js';
 import { Subagents } from './subagents.js';
+import { shownNames } from './subagent-names.js';
 import { effectiveSkills } from '../../shared/roster/skills.js';
 import { OP_ASK, modelWord } from '../../shared/roster/subagents.js';
-import { everHired, RosterFile, type MemberRecord, type RosterData } from './store.js';
+import { RosterFile, type MemberRecord, type RosterData } from './store.js';
 import type { RosterDeps, TeamFloor } from './types.js';
-import { alsoOf, managerRole } from './coverage.js';
-import { coveredBy, shownRoles } from '../../shared/roster/coverage.js';
+import { alsoOf, managerRole, teamOf } from './coverage.js';
+import { coveredBy } from '../../shared/roster/coverage.js';
 import { asksSoon } from './asks-hook.js';
 import { onReplyTurnEnd } from './reply-asks.js';
 import { Dispatcher } from '../dispatch/service.js';
 import { hookDispatch, reconcileAll } from './dispatch-hooks.js';
 import { hookProposals } from './proposal-issue.js';
 import type { Reconciled } from '../dispatch/reconcile.js';
+import { agentNamesOf, hasTeam, helperHiresOf, hireApprovals, offTeamOf } from './hire-guard-store.js';
 
 interface Seen {
   status: WorkerStatus;
@@ -396,7 +398,7 @@ export class Roster {
     this.jeff.priority.firstLook(floor);
     const profileId = (role: RoleId) => this.deps.profiles?.profileOf(floor.id, role);
     // The shape's roles, plus any other the floor has had: an Enterprise team shows its five as before.
-    const members: MemberView[] = shownRoles(d.shape, (id) => everHired(d.members[id])).map((r) => {
+    const members: MemberView[] = teamOf(d).map((r) => {
       const m = d.members[r.id];
       const w = this.workerOf(floor, m);
       // A benched Lead's handoff may only be on its branch so far: the note the office kept stands in.
@@ -450,7 +452,8 @@ export class Roster {
       subagents: this.subagents.views(floor),
       subagentActions: this.subagents.actionsView(floor),
       subagentRuns: this.subagents.live.views(floor),
-      subagentNames: { ...d.subagentNames },
+      // An ad-hoc helper's is its type (subagent-names.ts shownNames).
+      subagentNames: shownNames(d),
       spentToday: d.spend.usd,
       cap,
       paused,
@@ -463,12 +466,15 @@ export class Roster {
       coverage: d.coverage,
       // What the office did with each message to a member, per recipient (delivery-log.ts): the docked chat's delivery lines.
       deliveries: deliveriesOf(floor.id).slice(-20),
+      // Everyone at a desk who isn't on the team (the workers agents hired first among them), and whether agents may hire without asking (hire-guard.ts).
+      offTeam: hasTeam(d) ? offTeamOf(this.deps.dataDir, floor.id, floor.workers(), (id) => ROLES.some((r) => d.members[r.id].workerId === id), agentNamesOf(d, floor.workers())) : [],
+      helperHires: helperHiresOf(this.deps.dataDir, floor.id, d.settings.autonomy),
     };
   }
 
   /**
    * What needs the Project Manager at the floor's level: open escalations (loudest first), proposals
-   * waiting, the team's PRs to merge, a cap reached.
+   * waiting, helper hires agents asked for, the team's PRs to merge, a cap reached.
    */
   approvals(floor: TeamFloor, d: RosterData, paused: string | undefined): ApprovalItem[] {
     const level = d.settings.autonomy;
@@ -484,6 +490,8 @@ export class Roster {
       const m = d.members[a.lead];
       out.push({ id: `s-${a.id}`, kind: 'subagent', title: `${m.name} proposes to ${OP_ASK[a.op]} subagent ${this.subagents.who(floor, a.lead, a.name)}${a.op === 'swap-model' && a.model ? ` to ${modelWord(a.model)}` : ''}`, detail: `${m.name} (${ROLE_BY_ID.get(a.lead)?.title})${a.reason ? ` — ${a.reason}` : ''}`, team: ROLE_BY_ID.get(a.lead)?.team, actionId: a.id });
     }
+    // Helper hires an agent asked for, waiting for the Project Manager (hire-guard.ts).
+    out.push(...hireApprovals(this.deps.dataDir, floor.id));
     if (needsApproval(level, 'merge')) {
       const pulls = floor.openPulls();
       for (const r of ROLES) {

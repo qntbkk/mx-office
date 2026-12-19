@@ -18,6 +18,7 @@ import { ROLE_BY_ID } from '../../shared/roster/roles.js';
 import { factsSubagents } from '../../shared/roster/member-subagents.js';
 import { factsBackground, openBg } from '../../shared/roster/background-work.js';
 import { firstNameIn } from '../../shared/roster/subagent-names.js';
+import { shownNames } from './subagent-names.js';
 import { backgroundOf } from '../workers/background-work.js';
 import { ackResume, lastResume, projectPause, resumeOwed } from '../project-run/store.js';
 import { isAsleepStatus } from './bench.js';
@@ -134,12 +135,13 @@ export class Awareness {
     const groups: Record<'working' | 'waiting' | 'idle' | 'asleep', string[]> = { working: [], waiting: [], idle: [], asleep: [] };
     const d = this.roster.data(floor.id);
     const now = this.roster.deps.now();
+    const subNames = shownNames(d);
     for (const w of this.agents(floor)) {
-      const subs = factsSubagents(d.subagentRuns, d.subagentNames, w.id);
+      const subs = factsSubagents(d.subagentRuns, subNames, w.id);
       const working = w.status === 'working' || w.status === 'starting';
       const items = isAsleepStatus(w.status) ? [] : backgroundOf(w.id, now);
       const runs = d.subagentRuns.filter((r) => r.workerId === w.id && r.status === 'working');
-      const bg = factsBackground(items, now, working, { count: runs.length, who: runs.map((r) => firstNameIn(d.subagentNames, `${r.lead}/${r.name}`)).join(', ') });
+      const bg = factsBackground(items, now, working, { count: runs.length, who: runs.map((r) => firstNameIn(subNames, `${r.lead}/${r.name}`)).join(', ') });
       const open = openBg(items, now).length > 0;
       // Running background work names its subagents too; work of unknown status only adds a note.
       const said = open ? bg : [subs, bg].filter(Boolean).join('; ');

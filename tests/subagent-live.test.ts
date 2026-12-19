@@ -340,7 +340,9 @@ test("cards: who hired each, at work on what, idle with its last run, benched; a
   assert.equal(cards.some((c) => c.lead === 'lead-developer'), false);
   // In the team's order, each Lead's together.
   assert.deepEqual([...new Set(cards.map((c) => c.lead))], ['lead-tester']);
-  assert.deepEqual(floorHelpers(cards).map((h) => [h.tag, h.leadWorkerId, h.team, h.state, h.runId]), [[`${exploreName} (Hedy's explore)`, 'w-hedy', 'testing', 'working', 'toolu_2'], [`${nia} (Hedy's tester)`, 'w-hedy', 'testing', 'working', 'toolu_1']].sort((a, b) => String(a[0]).localeCompare(String(b[0]))));
+  // Explore is an ad-hoc helper, not one of the team's subagents: it goes by its type, no person's name.
+  assert.deepEqual([explore.firstName, explore.tag], ['Explore', "Hedy's explore"]);
+  assert.deepEqual(floorHelpers(cards).map((h) => [h.tag, h.leadWorkerId, h.team, h.state, h.runId]), [["Hedy's explore", 'w-hedy', 'testing', 'working', 'toolu_2'], [`${nia} (Hedy's tester)`, 'w-hedy', 'testing', 'working', 'toolu_1']].sort((a, b) => String(a[0]).localeCompare(String(b[0]))));
 
   s.onEvent(t.floor, 'w-hedy', { kind: 'result', at: T0 + 300_000, toolUseId: 'toolu_1', agent: 'tester', failed: false, background: false, durationMs: 300_000 });
   const idle = subagentCards(t.view()).find((c) => c.key === 'lead-tester/tester')!;

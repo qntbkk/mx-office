@@ -1,5 +1,5 @@
 // A small window asking for one line of text (a role's new name, its model, why a proposal is
-// rejected): ✕ and Esc close it, Enter sends it.
+// rejected): ✕ and Esc close it and give focus back to whatever opened it, Enter sends it.
 
 import { h, openModal } from '../dom';
 
@@ -22,6 +22,7 @@ export interface AskOptions {
 }
 
 export function askText(o: AskOptions, done: (text: string, picked?: string) => void) {
+  const opener = document.activeElement as HTMLElement | null;
   const box = o.long
     ? h('textarea.ro-ask-input', { rows: 4, placeholder: o.placeholder ?? '', 'aria-label': o.label })
     : h('input.ro-ask-input', { type: 'text', placeholder: o.placeholder ?? '', 'aria-label': o.label, maxlength: 64 });
@@ -63,6 +64,6 @@ export function askText(o: AskOptions, done: (text: string, picked?: string) => 
     ),
     h('footer', {}, h('button.btn', { type: 'button', onclick: () => modal.close() }, 'Cancel'), h('button.btn.primary', { type: 'button', onclick: send }, o.ok)),
   );
-  const modal = openModal(content);
+  const modal = openModal(content, { onClose: () => opener?.focus?.() });
   setTimeout(() => box.focus(), 0);
 }

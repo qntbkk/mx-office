@@ -38,6 +38,8 @@ Each card has a **kind**, which decides its buttons (see [Decision cards](comman
 
 A **Marketplace request** (an agent asked for a Mendix Marketplace widget or module) is a *Decision* with its own buttons: **Download and add**, **Use a package file…** and **Decline**. See [Add from Marketplace](marketplace.md).
 
+A **helper hire** (an agent on a project with a team asked to hire an extra worker) is an approval: *Barbara asks to hire a helper on opus*. Its card under **✅ Approvals** shows why, the model, the estimated cost per hour and per busy day, and the desk, with **✅ Approve** and **❌ Reject**. See [Helper hires](../teams-and-agents/team-model.md#helper-hires).
+
 ## Where it shows, and what each place counts
 
 ### The one count on a project's page

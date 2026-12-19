@@ -31,6 +31,7 @@ import { pageRoutes } from './pages.js';
 import { prShotRoutes } from './prshots.js';
 import { rankingRoutes } from './ranking.js';
 import { rosterRoutes } from './roster.js';
+import { hireGuardRoutes } from './hire-guard.js';
 import { searchRoutes } from './search.js';
 import { teamRoutes } from './teams.js';
 import { deliverableRoutes } from './deliverables.js';
@@ -197,6 +198,8 @@ export const routes: readonly Route[] = [
   rosterRoutes.view,
   rosterRoutes.standup,
   rosterRoutes.action,
+  // The Project Manager's Approve or Reject on a helper hire an agent asked for (roster/hire-guard.ts).
+  hireGuardRoutes.action,
   chatterRoutes.page,
   phoneRoutes.send,
   phoneRoutes.state,

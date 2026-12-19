@@ -5,7 +5,7 @@
 // the budget per shape and level, and an Enterprise regression suite that runs today's flows unchanged.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { WorkerInfo, WorkerStatus } from '../src/shared/protocol.js';
@@ -17,7 +17,7 @@ import { playbook, type PlaybookContext } from '../src/server/roster/playbooks.j
 import { deliverablesBrief } from '../src/server/roster/deliverables-brief.js';
 import { primePrompt } from '../src/server/roster/prompts.js';
 import { alsoCovers, cleanCoverage, coveredBy, coveredNote, defaultCoverage, isIdentity, managerOf, ownerOfSubagent, SHAPES, shapeForRoles, standupRoles, subagentDefsOf, TEAM_OWNER, writerOf } from '../src/shared/roster/coverage.js';
-import { ROLE_BY_ID, ROLES, standupPath, type RoleId } from '../src/shared/roster/roles.js';
+import { playbookPath, ROLE_BY_ID, ROLES, standupPath, type RoleId } from '../src/shared/roster/roles.js';
 import { effectiveSkill, skillsFor } from '../src/shared/roster/skills.js';
 import { breadthOf, driverOf, integrationsOf, recommendShape, smeOf } from '../src/shared/roster/recommend.js';
 import { estimateFor, generatePlan, planTotal } from '../src/shared/budget/plan.js';
@@ -241,6 +241,39 @@ test('Playbooks: the Solo Lead owns every team’s deliverables and the .mpr; th
   assert.match(analyst, /only the Lead Developer runs/);
   assert.match(analyst, /`team:management`, `team:design`/);
   assert.match(deliverablesBrief('lead-developer', true, ['lead-tester']).join('\n'), /\*\*Testing\*\* \(you cover it.*\n.*tests\/test-plan\.md/);
+});
+
+/** The Playbook's "**The team.**" line: who it names, as "Title: name" pairs. */
+const teamLineOf = (pb: string) => /\*\*The team\.\*\* (.*?)\. You all work/.exec(pb)?.[1].split(' · ') ?? [];
+const playbookOn = (t: T, role: RoleId) => readFileSync(path.join(t.floor.cwdOf(t.floor.worker(t.data().members[role].workerId!)!), playbookPath(role)), 'utf8');
+
+test("the Playbook's team line names the project's team: an Enterprise one never the Solo Lead", async () => {
+  const five = ['Project Coordinator: Project', 'Lead Designer: Lead', 'Lead Developer: Lead', 'Lead Tester: Lead', 'Chief Analyst: Chief'];
+  for (const r of ROLES.filter((x) => x.id !== 'solo-lead')) {
+    assert.deepEqual(teamLineOf(playbook(r.id, ctx())), five, `${r.id}, before shapes`);
+    assert.deepEqual(teamLineOf(playbook(r.id, ctx({ coverage: defaultCoverage('enterprise'), team: SHAPES.enterprise.roles }))), five, `${r.id}, Enterprise`);
+  }
+  // On a floor: what the hire writes follows the Team tab.
+  const t = setup();
+  await hireAt(t, 'pm');
+  const written = playbookOn(t, 'pm');
+  assert.doesNotMatch(written.split('\n').find((l) => l.startsWith('**The team.**'))!, /Solo Lead/);
+  assert.equal(teamLineOf(written).length, 5);
+  assert.deepEqual(t.roster.view(t.floor, true).members.map((m) => m.role), [...SHAPES.enterprise.roles]);
+});
+
+test("the Playbook's team line on Solo and Startup teams is as before, even with a member kept from an earlier shape", async () => {
+  assert.deepEqual(teamLineOf(playbook('solo-lead', ctx({ coverage: defaultCoverage('solo') }))), ['Solo Lead: Solo']);
+  assert.deepEqual(teamLineOf(playbook('solo-lead', ctx({ coverage: defaultCoverage('solo'), team: SHAPES.solo.roles }))), ['Solo Lead: Solo']);
+  for (const r of SHAPES.startup.roles) assert.deepEqual(teamLineOf(playbook(r, ctx({ coverage: defaultCoverage('startup'), team: SHAPES.startup.roles }))), ['Lead Developer: Lead', 'Chief Analyst: Chief'], r);
+  // An Enterprise floor that had a Coordinator, set to Solo: the Team tab still shows the Coordinator (nothing
+  // hired is hidden), but the Solo Lead's Playbook names only who covers a team.
+  const t = setup();
+  await hireAt(t, 'pm');
+  setShape(t.roster, t.floor, 'solo', 'Probe');
+  await hireAt(t, 'solo-lead');
+  assert.deepEqual(t.roster.view(t.floor, true).members.map((m) => m.role), ['pm', 'solo-lead']);
+  assert.deepEqual(teamLineOf(playbookOn(t, 'solo-lead')), [`Solo Lead: ${t.data().members['solo-lead'].name}`]);
 });
 
 test('a covered team says who covers it; one that covers itself says nothing', () => {

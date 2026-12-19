@@ -18,7 +18,7 @@ import { isAsleepStatus } from './bench.js';
 import type { Roster } from './index.js';
 import { NUDGE_GRACE_MS } from './nudge.js';
 import { coordinatorIs, queueOnce } from './relays.js';
-import { alsoOf, managerRole } from './coverage.js';
+import { alsoOf, managerRole, teamOf } from './coverage.js';
 import { subagentDefsOf } from '../../shared/roster/coverage.js';
 import { countRound, resetRounds, roundsLine } from './review-rounds.js';
 import { REVIEW_POLICY } from '../../shared/roster/autonomy.js';
@@ -29,8 +29,8 @@ import { SubagentLive } from './subagent-live.js';
 import type { LiveRun } from '../../shared/roster/subagent-live.js';
 import type { TeamFloor } from './types.js';
 import { struggleNudged, toldCoordinator } from '../chatter/hooks.js';
-import { ensureSubagentNames, memberNames, subagentFirstName, subagentRef } from './subagent-names.js';
-import { nameTaken, roleLower } from '../../shared/roster/subagent-names.js';
+import { ensureSubagentNames, isTeamSubagent, memberNames, shownFirstName, subagentFirstName, subagentRef } from './subagent-names.js';
+import { nameTaken, roleLower, roleWord } from '../../shared/roster/subagent-names.js';
 
 /** Models a subagent can be swapped to: Claude Code's aliases, inherit, or a model id. */
 const MODEL = /^[A-Za-z0-9][A-Za-z0-9._\-[\]]{0,63}$/;
@@ -373,6 +373,7 @@ export class Subagents {
     ensureSubagentNames(d);
     const was = d.subagentNames[key];
     if (!was) return `No subagent called ${type} on the ${ROLE_BY_ID.get(lead)!.title}'s team`;
+    if (!isTeamSubagent(d, lead, type)) return `${type} is an ad-hoc helper, not one of the team's subagents: it goes by its type, not a name`;
     if (was === first) return { was, now: first };
     if (nameTaken(first, d.subagentNames, memberNames(d), key)) return `${first} is already on the team`;
     d.subagentNames[key] = first;
@@ -455,7 +456,7 @@ export class Subagents {
     // Noted before it's typed: once per finding, even when typing it brings this worker's update round again.
     const before = flagged.nudgedAt;
     flagged.nudgedAt = now;
-    if (this.roster.delivery.prompt(floor, w, underperformingPrompt(flagged.name, modelWord(s.model), s.why ?? 'poor reviews', skills, subagentFirstName(d, lead, flagged.name)))) {
+    if (this.roster.delivery.prompt(floor, w, underperformingPrompt(flagged.name, modelWord(s.model), s.why ?? 'poor reviews', skills, shownFirstName(d, lead, flagged.name)))) {
       flagged.nudgedAt = before;
       return false;
     }
@@ -511,9 +512,12 @@ export class Subagents {
     const save = () => this.roster.file(floor.id).save();
     if (ensureSubagentNames(d)) save();
     const out: SubagentView[] = [];
+    const team = new Set(teamOf(d).map((r) => r.id));
     for (const lead of LEADS) {
       const recs = Object.values(d.subagents).filter((r) => r.lead === lead.id);
-      const names = [...lead.subagents.map((s) => s.id), ...recs.map((r) => r.name).filter((n) => !lead.subagents.some((s) => s.id === n))];
+      // A Lead that isn't on the team (the Solo Lead of an Enterprise team) shows only the subagents it has a record for.
+      const defined = team.has(lead.id) ? lead.subagents.map((s) => s.id) : [];
+      const names = [...defined, ...recs.map((r) => r.name).filter((n) => !defined.includes(n))];
       for (const name of names) {
         const rec = recs.find((r) => r.name === name);
         const def = lead.subagents.find((s) => s.id === name);
@@ -521,7 +525,8 @@ export class Subagents {
         out.push({
           lead: lead.id,
           name,
-          firstName: subagentFirstName(d, lead.id, name, save),
+          // An ad-hoc helper goes by its type, not a person's name (subagent-names.ts isTeamSubagent).
+          firstName: shownFirstName(d, lead.id, name, save) ?? roleWord(name),
           defined: !!def,
           model,
           state: rec?.state ?? 'active',
@@ -547,7 +552,7 @@ export class Subagents {
       ...rows.map((v) => {
         const s = v.score;
         const state = v.state === 'benched' ? `🪑 benched${v.benchedUntil ? ` until ${new Date(v.benchedUntil).toISOString().slice(0, 16).replace('T', ' ')} UTC` : ''}` : v.state === 'warning' ? '⚠️ on warning' : 'active';
-        return `${v.firstName} (${v.name}, ${v.model}) · ${state} · ${s.grade ? `grade ${s.grade} (${s.score}%)` : `ungraded (${s.reviewed}/${SCORE_MIN_RUNS} reviewed runs)`} · ${s.runs} runs, ${s.accepted} accepted, ${s.reworks} reworks in the last ${s.reviewed}${s.underperforming ? ` · underperforming: ${s.why}` : ''}${v.lastWarning ? ` · last warning: ${v.lastWarning}` : ''}`;
+        return `${v.firstName === roleWord(v.name) ? `${v.name} (ad-hoc, ${v.model})` : `${v.firstName} (${v.name}, ${v.model})`} · ${state} · ${s.grade ? `grade ${s.grade} (${s.score}%)` : `ungraded (${s.reviewed}/${SCORE_MIN_RUNS} reviewed runs)`} · ${s.runs} runs, ${s.accepted} accepted, ${s.reworks} reworks in the last ${s.reviewed}${s.underperforming ? ` · underperforming: ${s.why}` : ''}${v.lastWarning ? ` · last warning: ${v.lastWarning}` : ''}`;
       }),
       '',
       `Your gates: ${skills.map((k) => `${k.key} ${k.enabled ? k.gate : 'off'}`).join(', ')}.`,

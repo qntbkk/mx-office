@@ -104,6 +104,23 @@ test('a name once given stays across reloads, even when the pick would now land 
   assert.equal(e.subagentNames['nobody/x'], undefined);
 });
 
+test("only the team's Leads have names for their defined subagents: an Enterprise team's Solo Lead none until one is at work", () => {
+  const fresh = freshRoster(fixed);
+  assert.deepEqual(Object.keys(fresh.subagentNames).filter((k) => k.startsWith('solo-lead/')), [], 'not on the team, so not named');
+  assert.ok(fresh.subagentNames['lead-developer/developer'], "the team's Leads are");
+  // Names a roster saved for the off-team Lead are dropped, unless the subagent has a record or was seen at work.
+  const raw = oldRoster();
+  raw.subagentNames = { 'solo-lead/developer': 'Vera', 'solo-lead/tester': 'Cleo', 'lead-tester/tester': 'Nia' };
+  raw.subagentRuns = [{ id: 'toolu_1', lead: 'solo-lead', workerId: 'w1', name: 'tester', startedAt: T0 }];
+  const d = reviveRoster(raw, fixed);
+  assert.equal(d.subagentNames['solo-lead/developer'], undefined);
+  assert.equal(d.subagentNames['solo-lead/tester'], 'Cleo', 'seen at work: kept');
+  assert.equal(d.subagentNames['lead-tester/tester'], 'Nia');
+  // A Solo team: the Solo Lead is the team, so its subagents are named.
+  const solo = reviveRoster({ ...oldRoster(), shape: 'solo' }, fixed);
+  for (const t of ['business-analyst', 'developer', 'tester']) assert.ok(solo.subagentNames[`solo-lead/${t}`], t);
+});
+
 // ---- What each view shows ------------------------------------------------------------------------
 
 test('the strings: full label, 2D tag, the short reference, the role words', () => {
@@ -147,14 +164,21 @@ function setup() {
   return { floor, roster, d };
 }
 
-test('cards, the roster view and the activity lines use the name; a subagent first seen at work is named then', () => {
+test("cards, the roster view and the activity lines use the name; an ad-hoc helper goes by its type everywhere", () => {
   const { floor, roster, d } = setup();
   roster.subagents.onEvent(floor, 'w-hedy', { kind: 'dispatch', at: T0, toolUseId: 'toolu_1', agent: 'general-purpose', task: 'Look around', background: false });
   const v = roster.view(floor, true);
-  const first = v.subagentNames?.['lead-tester/general-purpose'];
-  assert.ok(first, 'named the moment the office saw it');
+  // general-purpose isn't one of the team's subagents: no person's name in the view, its cards, the activity or the Lead's list.
+  assert.equal(v.subagentNames?.['lead-tester/general-purpose'], 'General-purpose');
   const card = subagentCards(v).find((c) => c.key === 'lead-tester/general-purpose')!;
-  assert.deepEqual([card.firstName, card.role, card.label, card.tag], [first, 'General-purpose', `${first} · General-purpose (Hedy's subagent)`, `${first} (Hedy's general-purpose)`]);
+  assert.deepEqual([card.firstName, card.role, card.label, card.tag], ['General-purpose', 'General-purpose', "General-purpose (Hedy's ad-hoc helper)", "Hedy's general-purpose"]);
+  assert.equal(roster.subagents.who(floor, 'lead-tester', 'general-purpose'), 'general-purpose');
+  // With a record it's on the Lead's list and the Team tab, by its type too.
+  roster.subagents.record(floor, 'lead-tester', 'general-purpose');
+  assert.equal(roster.view(floor, true).subagents.find((s) => s.name === 'general-purpose')!.firstName, 'General-purpose');
+  assert.match(roster.subagents.list(floor, 'lead-tester'), /^general-purpose \(ad-hoc, /m);
+  assert.match(String(roster.subagents.rename(floor, 'lead-tester', 'general-purpose', 'Max', 'Keith')), /ad-hoc helper, not one of the team's subagents/);
+  assert.equal(subRef('General-purpose', 'general-purpose'), 'general-purpose', 'not said twice');
   const tester = d.subagentNames['lead-tester/tester'];
   assert.equal(v.subagents.find((s) => s.name === 'tester')!.firstName, tester);
   // The Project Manager benches it: the activity line names it.

@@ -6,6 +6,7 @@
 
 import { cardNow, type SubagentCard } from '../../../shared/roster/subagent-cards';
 import { modelWord } from '../../../shared/roster/subagents';
+import { byType } from '../../../shared/roster/subagent-names';
 import { h } from '../dom';
 import { gradeBadge } from '../ranking/view';
 import './subagents.css';
@@ -29,7 +30,7 @@ export function subagentCardEl(c: SubagentCard, now: number, open: (c: SubagentC
       'button.lite-card',
       { type: 'button', onclick: () => open(c), 'aria-label': `${c.label}, hired by ${c.hiredBy}: ${PILL[c.status]}. Open its runs and reviews` },
       h('span.sw-icon', { 'aria-hidden': 'true' }, '🧩'),
-      h('span.lite-info', {}, h('span.lite-name', { title: `Dispatched as ${c.name}` }, c.firstName, h('span.sw-hired', {}, ` · ${c.role} (${c.leadName}'s subagent)`)), h('span.lite-now', {}, cardNow(c, now)), h('span.lite-sub', {}, sub.join(' · '))),
+      h('span.lite-info', {}, h('span.lite-name', { title: `Dispatched as ${c.name}` }, c.firstName, h('span.sw-hired', {}, byType(c.firstName, c.name) ? ` · ad-hoc (${c.leadName}'s helper)` : ` · ${c.role} (${c.leadName}'s subagent)`)), h('span.lite-now', {}, cardNow(c, now)), h('span.lite-sub', {}, sub.join(' · '))),
       h('span.lite-state', {}, h('span.sw-pill', { class: `sw-${c.status}` }, PILL[c.status])),
     ),
   );

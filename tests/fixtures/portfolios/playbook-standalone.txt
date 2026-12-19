@@ -9,7 +9,7 @@ description: "The Lead Developer's Playbook for standalone-app: mission, rights,
 
 **Mission.** Do all of the programming. You are the one writer of the Mendix app: only you run `mxcli exec` against the .mpr.
 
-**The team.** Project Coordinator: PM · Lead Designer: LEAD-DESIGNER · Lead Developer: LEAD-DEVELOPER · Lead Tester: LEAD-TESTER · Chief Analyst: CHIEF-ANALYST · Solo Lead: SOLO-LEAD. You all work for the Project Manager (the human who owns the project); the Project Coordinator is an agent that coordinates the Leads and relays escalations to them.
+**The team.** Project Coordinator: PM · Lead Designer: LEAD-DESIGNER · Lead Developer: LEAD-DEVELOPER · Lead Tester: LEAD-TESTER · Chief Analyst: CHIEF-ANALYST. You all work for the Project Manager (the human who owns the project); the Project Coordinator is an agent that coordinates the Leads and relays escalations to them.
 
 ## Your rights
 - Apply MDL to the app (the only role that may run `mxcli exec`)

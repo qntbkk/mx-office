@@ -14,6 +14,18 @@ body.lite .lite-tabs { flex-wrap: wrap; }
 
 /* The org chart: the PM on top, a line down, the Leads in a row. */
 .ro-org { display: flex; flex-direction: column; align-items: stretch; }
+/* "This project's team" and its count over the chart (org.ts); the "Not on the team" strip under it (off-team.ts). */
+.ro-team-h { margin-bottom: 10px; }
+.ro-team-h h3, .ro-offteam-h { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 18px; font-weight: 900; }
+.ro-count { display: inline-block; min-width: 22px; padding: 0 7px; border: 2px solid var(--ink); border-radius: 999px; background: var(--paper-2); font-size: 12px; font-weight: 900; line-height: 20px; text-align: center; }
+.ro-team-h .ro-dim, .ro-offteam .ro-dim { padding: 2px 2px 0; font-size: 12px; }
+.ro-offteam { display: flex; flex-direction: column; gap: 6px; margin-top: 16px; padding: 10px 12px; border: 3px dashed var(--ink); border-radius: var(--radius); background: var(--paper-2); }
+.ro-offteam-h { font-size: 15px; }
+.ro-offteam-list { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.ro-offteam-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 13px; font-weight: 700; overflow-wrap: anywhere; }
+.ro-offteam-tag, .sa-tag { font-size: 10px; font-weight: 900; text-transform: uppercase; padding: 1px 7px; border: 2px solid var(--ink); border-radius: 999px; background: color-mix(in srgb, var(--warn) 30%, var(--paper)); white-space: nowrap; }
+.ro-dim-inline { font-size: 12px; color: var(--muted); }
+.ro-offteam-wait { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; font-size: 13px; font-weight: 800; }
 .ro-top { display: flex; justify-content: center; }
 .ro-top .ro-card { width: min(420px, 100%); }
 .ro-line { width: 3px; height: 18px; margin: 0 auto; background: var(--ink); }
@@ -62,6 +74,11 @@ body.lite .lite-tabs { flex-wrap: wrap; }
 .ro-prop-detail, .ro-prop-meta { margin: 0; font-size: 12px; }
 .ro-prop-meta { font-weight: 700; color: var(--muted); }
 .btn.ro-approve { background: var(--good); color: var(--accent-ink); }
+/* A helper hire an agent asked for (hire-card.ts): its facts as a short list, the task folded away. */
+.ro-hire-facts { margin: 0; padding-left: 18px; font-size: 13px; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
+.ro-hire-task summary { cursor: pointer; font-size: 12px; font-weight: 800; }
+.ro-hire-task .ro-prop-detail { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 4px; }
+.ro-helper-hires { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .ro-settings h4 { margin: 16px 0 6px; font-size: 13px; font-weight: 900; text-transform: uppercase; letter-spacing: .04em; }
 .ro-levels { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; }
 .ro-level { display: flex; gap: 8px; align-items: flex-start; padding: 10px; background: var(--paper); border: 3px solid var(--ink); border-radius: 14px; cursor: pointer; }
@@ -110,6 +127,13 @@ body.lite .lite-tabs { flex-wrap: wrap; }
 .sa-pill.sa-active { color: var(--muted); }
 .sa-actions { display: flex; flex-wrap: wrap; gap: 4px; flex-basis: 100%; }
 .sa-compact .sa-row { gap: 4px 6px; }
+/* Folded under a Lead on the org chart: the team's own subagents, then the ad-hoc helpers (no name, a tag). */
+.sa-fold > summary { cursor: pointer; }
+.sa-fold[open] > summary { margin-bottom: 4px; }
+.sa-group { display: flex; flex-direction: column; gap: 4px; }
+.sa-group + .sa-group { margin-top: 6px; padding-top: 6px; border-top: 2px dashed var(--line); }
+.sa-group-h { font-size: 11px; font-weight: 900; color: var(--ink); }
+.sa-row.sa-adhoc .sa-who b { font-weight: 800; }
 
 /* The 🧰 Skills window (ui/roster/skills.ts). */
 .sk-win { width: min(720px, 96vw); }

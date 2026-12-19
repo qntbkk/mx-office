@@ -24,7 +24,7 @@ Your choices are kept in this browser.
 ## What you see
 
 - A **podium** with the top three (🥇🥈🥉).
-- **Full ranking**: rank, grade, worker, role, model, project (with All projects), score, trend and tasks.
+- **Full ranking**: rank, grade, worker, role, model, project (with All projects), score, trend and tasks. On a project with a team, a worker an agent hired has the role *Off-team · hired by &lt;agent&gt;*, and one a person hired, while it is still at a desk, *Not on the team · hired by &lt;person&gt;* ([Helper hires](../teams-and-agents/team-model.md#helper-hires)).
 - With grouping: a card per model or role with its average grade and its spread of A–F.
 - Each worker's **card**: its grade, its live card (open the terminal, ✍️ prompt it), its rank on the project, for its model and for its role, the trend (▲▼) and how sure the grade is.
 - **Details ▾**: highlights (🏆), the standard criteria and, for team roles, their duties.

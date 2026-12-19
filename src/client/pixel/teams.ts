@@ -1,10 +1,12 @@
 // Who's who on the 2D view's floor (pixel.ts): the floor's project team (GET /api/roster, fetched
 // again when the office says it changed), so each Lead is dressed for its role in its team's colour,
 // its name tag says its role, its hover card its team, and each zone's signpost names its Lead.
-// Anyone not on the team is dressed in their own colour and tagged with what they're working on.
+// Anyone not on the team is dressed in their own colour and tagged with what they're working on; a worker an
+// agent hired (through the guard, server/roster/hire-guard.ts, or before it) is tagged "off-team · hired by <agent>".
 // teamLookup does the same for any floor's team (the home page's overview draws every floor).
 
 import type { MemberView, RosterView } from '../../shared/roster/types';
+import { offTeamTag, type OffTeamWorker } from '../../shared/roster/helper-hires';
 import type { RoleId, TeamId } from '../../shared/roster/roles';
 import type { WorkerInfo } from '../../shared/protocol';
 import { ZONE_BY_TEAM, ZONE_OF_DESK, type TeamZone } from '../../shared/zones';
@@ -27,9 +29,10 @@ export interface TeamLookup<M extends TeamMember> {
   leadOf(team: TeamId): M | undefined;
 }
 
-/** A floor's team, `members`, as the drawing asks about it. */
-export function teamLookup<M extends TeamMember>(members: readonly M[]): TeamLookup<M> {
+/** A floor's team, `members`, as the drawing asks about it; `offTeam`, everyone at a desk who isn't on it (RosterView.offTeam). */
+export function teamLookup<M extends TeamMember>(members: readonly M[], offTeam: readonly Pick<OffTeamWorker, 'workerId' | 'by' | 'byPerson'>[] = []): TeamLookup<M> {
   const byWorker = new Map(members.filter((m) => m.workerId).map((m) => [m.workerId!, m]));
+  const hiredBy = new Map(offTeam.map((o) => [o.workerId, o]));
   const memberOf = (w: WorkerInfo) => byWorker.get(w.id);
   return {
     memberOf,
@@ -41,6 +44,8 @@ export function teamLookup<M extends TeamMember>(members: readonly M[]): TeamLoo
     tagFor(w) {
       const m = memberOf(w);
       if (m) return { text: m.title, short: SHORT[m.role], color: ZONE_BY_TEAM.get(m.team)?.color };
+      const off = hiredBy.get(w.id);
+      if (off && !off.byPerson) return { text: clip(offTeamTag(off.by), 40), short: 'off-team' };
       const task = w.task?.name ?? w.title ?? (w.prompt ? w.prompt : undefined);
       return task ? { text: clip(task, 26) } : undefined;
     },
@@ -68,7 +73,7 @@ let changed: () => void = () => {};
 /** The floor's team as last fetched: none until it's in, or when the office has no roster. */
 export function setRoster(view: RosterView | null) {
   roster = view;
-  team = teamLookup(view?.members ?? []);
+  team = teamLookup(view?.members ?? [], view?.offTeam ?? []);
   changed();
 }
 

@@ -1,6 +1,8 @@
-// The Team tab's org chart: the Project Coordinator over the four Leads, each card with its fixed name,
-// where it stands (working, idle, benched…), its model and cost, its team's subagents and the newest
-// entry in its team journal; and what the Project Manager can do to it (hire or wake, bench, rename, change model).
+// The Team tab's org chart: "This project's team" with its count, the Project Coordinator over the four Leads,
+// each card with its fixed name, where it stands (working, idle, benched…), its model and cost, its team's
+// subagents (folded: the team's own apart from ad-hoc helpers) and the newest entry in its team journal; and
+// what the Project Manager can do to it (hire or wake, bench, rename, change model). Under it, the workers
+// agents hired, apart in "Not on the team" (off-team.ts).
 
 import { CLAUDE_MODEL_NAMES, claudeModelName, claudePermissionMode } from '../../../shared/providers';
 import { ROLE_BY_ID } from '../../../shared/roster/roles';
@@ -21,6 +23,7 @@ import { subsList, type MemberWork } from '../subagents/member-subs';
 import { bgRows, openBg, WAITING_BG } from '../../../shared/roster/background-work';
 import { ACTIVE_WORD, activeByPulse } from '../../../shared/roster/activity';
 import { openSubagentDetail } from '../subagents/detail';
+import { offTeamStrip } from './off-team';
 
 export const STATUS_TEXT: Record<MemberStatus, string> = {
   'not-hired': 'Not hired',
@@ -43,6 +46,24 @@ export interface OrgDeps {
   openWorker(id: string): void;
   /** Draw the team again with what an action answered. */
   redraw(view: RosterView): void;
+  /** Shows the approvals (the "Not on the team" strip's waiting helper hires). */
+  openApprovals?(): void;
+}
+
+/**
+ * "This project's team · 5": the seats this project's Playbooks name (the Team tab's members), how many are
+ * hired (a benched member holds its seat: it is asleep, not gone) and how many are at work now.
+ */
+function teamHeading(v: RosterView): HTMLElement {
+  const n = v.members.length;
+  const hired = v.members.filter((m) => m.status !== 'not-hired').length;
+  const atWork = v.members.filter((m) => m.workerId).length;
+  return h(
+    'header.ro-team-h',
+    {},
+    h('h3', {}, 'This project’s team', h('span.ro-count', { title: `${n} seat${n === 1 ? '' : 's'} on the team` }, String(n))),
+    h('p.ro-dim', {}, `${hired} of ${n} hired${hired && atWork < hired ? ` (${atWork} at work, the rest benched)` : ''} · the seats this project’s Playbooks name. Subagents work under their Lead; anyone else at a desk is listed apart.`),
+  );
 }
 
 /** One member's card (a team page shows its Lead with it too, ui/teams/page.ts). */
@@ -130,9 +151,11 @@ export function orgChart(v: RosterView, deps: OrgDeps): HTMLElement {
   return h(
     'section.ro-org',
     { 'aria-label': 'Org chart' },
+    teamHeading(v),
     h('div.ro-top', {}, pm ? memberCard(v, pm, deps) : null, jeffCard(v.floor)),
     leads.length ? h('div.ro-line', { 'aria-hidden': 'true' }) : null,
     leads.length ? h('div.ro-leads', {}, ...leads.map((m) => memberCard(v, m, deps))) : null,
     coverageTable(v) ?? null,
+    offTeamStrip(v, deps),
   );
 }

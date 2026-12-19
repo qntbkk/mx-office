@@ -24,7 +24,10 @@ const USAGE = `Usage:
   office-workers hire [options] <<'EOF'         hire a worker at a free desk; its task on stdin
   …the task…                                    (or --prompt "…"). Options: --provider <name>
   EOF                                           --model <m> --effort <e> --desk <id> --issue <n>
-                                                --no-worktree
+                                                --reason "…" --no-worktree. On a project with a
+                                                team it waits for the Project Manager's approval
+                                                (they see the model and its cost): you are told
+                                                the answer as a message
   office-workers home <name|id>... [--cleanup auto|keep|worktree|all]
                                                 send workers home. auto (the default) deletes each
                                                 one's worktree and branch unless they hold work
@@ -137,7 +140,7 @@ export function parseArgs(argv) {
   if (cmd === 'marketplace') return parseMarketplace(rest, UsageError);
   if (cmd === 'phases') return parsePhases(rest, UsageError);
   if (cmd === 'hire') {
-    const { opts, words } = options(rest, ['--prompt', '--provider', '--model', '--effort', '--desk', '--issue'], ['--no-worktree', '--json']);
+    const { opts, words } = options(rest, ['--prompt', '--provider', '--model', '--effort', '--desk', '--issue', '--reason'], ['--no-worktree', '--json']);
     if (words.length) throw new UsageError(`Unexpected argument: ${words[0]} (give the task on stdin or with --prompt)`);
     /** @type {Record<string, unknown>} */
     const out = { cmd: 'hire', json: opts['--json'] === true };
@@ -145,6 +148,7 @@ export function parseArgs(argv) {
     if (opts['--provider'] !== undefined) out.provider = String(opts['--provider']).trim();
     if (opts['--model'] !== undefined) out.model = String(opts['--model']).trim();
     if (opts['--desk'] !== undefined) out.desk = String(opts['--desk']).trim();
+    if (opts['--reason'] !== undefined) out.reason = String(opts['--reason']).trim();
     if (opts['--no-worktree']) out.worktree = false;
     if (opts['--effort'] !== undefined) {
       if (!EFFORTS.includes(String(opts['--effort']))) throw new UsageError(`--effort is one of ${EFFORTS.join(', ')}`);
@@ -272,6 +276,12 @@ export function formatHome(answer, merged) {
     .join('\n');
 }
 
+/** A hire waiting for the Project Manager's approval (a project with a team): what the office said. */
+export function formatHireWait(answer) {
+  const r = answer?.request ?? {};
+  return answer?.note ?? `Asked the Project Manager to approve hiring a helper${r.model ? ` on ${r.model}` : ''} (${r.id ?? 'pending'}); wait for the answer.`;
+}
+
 /** Whose pull request is whose now, after `pr` said so. */
 export function formatLinked(answer) {
   const w = answer?.worker ?? {};
@@ -302,8 +312,10 @@ export const TOOLS = [
     name: 'hire_worker',
     title: 'Hire a worker',
     description:
-      'Hires a new coding agent (a worker) at a free desk in Agent Office to do a task. It starts right away, in its own git worktree on a fresh branch unless worktree is false, ' +
-      'and knows nothing but the prompt: make it complete (what to change and where, how to check it, and to open a pull request).',
+      'Hires a new coding agent (a worker) at a free desk in Agent Office to do a task, in its own git worktree on a fresh branch unless worktree is false. ' +
+      'It knows nothing but the prompt: make it complete (what to change and where, how to check it, and to open a pull request). ' +
+      "On a project with a team it is not on the team, so it does not start right away: the Project Manager gets an approval card with your reason, the model and its estimated cost, " +
+      'and the answer comes back to you as a message (on approval, who was hired). Wait for it; never ask twice or start one another way. Without a team it starts right away.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -314,6 +326,7 @@ export const TOOLS = [
         worktree: { type: 'boolean', description: 'Its own git worktree and branch (default true in a git checkout).' },
         desk: { type: 'string', description: 'A desk or bean bag id (desk-3). Default: the next free one.' },
         issue: { type: 'integer', minimum: 1, description: 'The GitHub issue it works on, assigned when it starts.' },
+        reason: { type: 'string', description: "Why it's needed, in a sentence, for the Project Manager's approval card." },
       },
       required: ['prompt'],
       additionalProperties: false,
@@ -392,7 +405,7 @@ const INSTRUCTIONS =
   "You work in Agent Office, where coding agents (the office's workers) sit at desks, each usually in its own git worktree and branch. These tools are the way to see and manage " +
   'the other agents: whenever you are asked about the agents or workers (who is working on what, whose pull request merged, hiring one, sending them home), use them, ' +
   "rather than looking for the agents with git, ps or HTTP calls. list_workers says where each one's pull request stands (merged: true means it merged), hire_worker " +
-  'puts a new agent to work, send_home sends agents home and deletes their worktrees and branches, tell_worker gives one a prompt, and link_pr says which pull request is a ' +
+  'puts a new agent to work (on a project with a team, once the Project Manager approves it), send_home sends agents home and deletes their worktrees and branches, tell_worker gives one a prompt, and link_pr says which pull request is a ' +
   "worker's when list_workers does not show it, escalate raises something to the Project Manager (the human who owns the project), subagent is a Lead's track record and standing of its own subagents, and marketplace_add asks the Project Manager for a Mendix Marketplace widget or module that the office then adds to your branch (never install one yourself). app_start, journey_run, app_smoke, app_test, app_check, app_status and app_stop run the app at a commit and test it there (app_check records a check you ran yourself), through the office (never `mxcli run --local` or `mxcli test --local` in your worktree). propose_phases and propose_phase_change put the team's phases (or a change to them) to the Project Manager on the Roadmap, and phases_status shows them. Everyone in the office sees who did what. " +
   'The office-workers command on your PATH does the same from a shell.';
 
@@ -407,6 +420,7 @@ async function runTool(name, args, io) {
   if (name === 'list_workers') return { text: JSON.stringify(await call('list', undefined, io), null, 1) };
   if (name === 'hire_worker') {
     const answer = await call('hire', a, io);
+    if (answer.pending) return { text: formatHireWait(answer) };
     const w = answer.worker ?? {};
     return { text: `Hired ${w.name} at ${w.desk}${w.worktree ? ` on branch ${w.worktree.branch}` : ''} (id ${w.id}).\n${JSON.stringify(w, null, 1)}` };
   }
@@ -604,6 +618,11 @@ export async function main(argv, io = {}) {
     body.prompt = (await prompt()).trim();
     if (!body.prompt) throw new UsageError('The new worker needs a task: pipe it in or pass --prompt "…"');
     const answer = await call('hire', body, ctx);
+    if (answer.pending) {
+      if (json) out(JSON.stringify(answer, null, 2));
+      else err(formatHireWait(answer));
+      return 0;
+    }
     const w = answer.worker ?? {};
     if (json) out(JSON.stringify(w, null, 2));
     else {

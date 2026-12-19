@@ -9,7 +9,7 @@ weight: 2
 | Tool | Parameters (required in **bold**) | Same as |
 |---|---|---|
 | `list_workers` | none | `office-workers list` |
-| `hire_worker` | **prompt**, provider, model, effort, worktree, desk, issue | `office-workers hire` |
+| `hire_worker` | **prompt**, provider, model, effort, worktree, desk, issue, reason | `office-workers hire`: on a project with a team it answers that the Project Manager was asked to approve it (the [helper hire](../teams-and-agents/team-model.md#helper-hires) card) instead of a worker |
 | `send_home` | workers[], merged, cleanup (auto, keep, worktree, all) | `office-workers home` |
 | `tell_worker` | **worker**, **prompt** | `office-workers tell` |
 | `link_pr` | pr, worker, unlink | `office-workers pr` |
