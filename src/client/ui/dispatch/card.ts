@@ -1,9 +1,12 @@
 // The Needs you card's notices for answers whose outcome the office couldn't establish (server/dispatch/):
 // "Couldn't confirm your answer was typed to <agent>" with Open <agent>'s terminal / Send again / It went
 // through / Abandon, and for a proposal's issue "The issue may or may not have been created" with Check
-// GitHub / Create it / It exists: link #…. Send again is a new attempt; It went through is recorded as your
-// confirmation, never as the office's. Only an admin can act (the server checks too). No modal: the issue
-// number is typed in place.
+// GitHub / Create it / It exists: link #… (no Abandon: on GitHub the issue is the only hand-over, so the work would
+// reach nobody). On a project that isn't on GitHub an issue card says no issue is needed and offers Record as task
+// (no issue) (Create it, which settles with no issue there and hands the work to the Lead) and Abandon (the approval
+// stays and the Lead is told, but handed nothing): no search, no issue number. Send again is a new attempt; It
+// went through is recorded as your confirmation, never as the office's. Only an admin can act (the server
+// checks too). No modal: the issue number is typed in place.
 
 import type { DispatchPersonAction, DispatchRecord } from '../../../shared/dispatch';
 import { decisionLabel, unknownLine } from '../../../shared/dispatch';
@@ -12,6 +15,9 @@ import { store } from '../../state';
 import { h, timeAgo, toast } from '../dom';
 import { dispatchUnknown, onDispatchChanged, setDispatchView } from './feed';
 import './dispatch.css';
+
+/** An issue card's title on a project that isn't on GitHub. */
+export const OFF_GITHUB_TITLE = "Approved: this project isn't on GitHub, so no issue is needed";
 
 async function act(floor: string, id: string, action: DispatchPersonAction, issue?: string): Promise<boolean> {
   try {
@@ -30,10 +36,14 @@ async function act(floor: string, id: string, action: DispatchPersonAction, issu
   }
 }
 
-function notice(floor: string, r: DispatchRecord, admin: boolean, go: (t: NeedTarget) => void): HTMLElement {
+function notice(floor: string, r: DispatchRecord, admin: boolean, go: (t: NeedTarget) => void, offGitHub = false): HTMLElement {
   const who = r.workerName ?? 'the agent';
   const issue = r.channel === 'github-issue';
-  const why = r.history[r.history.length - 1]?.note;
+  // Off GitHub no issue exists or ever will: nothing to search for, no number to link, only the task to record.
+  const noIssue = issue && offGitHub;
+  // Off GitHub the last note is gh's refusal ("may or may not exist"): not shown, since there is nothing unclear.
+  const why = noIssue ? undefined : r.history[r.history.length - 1]?.note;
+  const heading = noIssue ? OFF_GITHUB_TITLE : issue || r.typedAt !== undefined ? unknownLine(r) : `Couldn't confirm your answer was typed to ${who}`;
   const btn = (text: string, action: DispatchPersonAction, cls = '', title?: string, value?: () => string | undefined) =>
     h(`button.btn.small${cls}`, {
       type: 'button',
@@ -48,23 +58,25 @@ function notice(floor: string, r: DispatchRecord, admin: boolean, go: (t: NeedTa
   const num = h('input.pt-dsp-num', { type: 'text', inputmode: 'numeric', placeholder: '#123', 'aria-label': 'The issue number' }) as HTMLInputElement;
   const acts = !admin
     ? h('p.pt-esc-meta', {}, 'Only the Project Manager (an admin) can settle it.')
-    : issue
-      ? h('div.pt-esc-acts', {}, btn('Check GitHub', 'check', '.primary', 'Searches the issues once for its marker: only a match settles it'), btn('Create it', 'create-issue', '', 'Makes the issue now, as a new attempt'), h('span.pt-dsp-link', {}, num, btn('It exists: link', 'link-issue', '', 'Records the issue you found (your word, not the office’s)', () => num.value.trim() || undefined)))
-      : h(
-          'div.pt-esc-acts',
-          {},
-          r.workerId ? h('button.btn.small', { type: 'button', onclick: () => go({ to: 'worker', id: r.workerId! }) }, `Open ${who}'s terminal`) : null,
-          btn('Send again', 'send-again', '.primary', 'Types it again as a new attempt (with a new marker)'),
-          btn('It went through', 'went-through', '', 'Records your confirmation that it was typed (shown as yours, not the office’s)'),
-          btn('Abandon', 'abandon', '', 'Stops tracking this attempt; the decision stays as it was'),
-        );
+    : noIssue
+      ? h('div.pt-esc-acts', {}, btn('Record as task (no issue)', 'create-issue', '.primary', 'Settles the approval with its task, and no issue: the Lead is handed the work as its task'), btn('Abandon', 'abandon', '', 'Closes this card without handing the work to anyone: the approval and its task stay, and the Lead is only told it was approved'))
+      : issue
+        ? h('div.pt-esc-acts', {}, btn('Check GitHub', 'check', '.primary', 'Searches the issues once for its marker: only a match settles it'), btn('Create it', 'create-issue', '', 'Makes the issue now, as a new attempt'), h('span.pt-dsp-link', {}, num, btn('It exists: link', 'link-issue', '', 'Records the issue you found (your word, not the office’s)', () => num.value.trim() || undefined)))
+        : h(
+            'div.pt-esc-acts',
+            {},
+            r.workerId ? h('button.btn.small', { type: 'button', onclick: () => go({ to: 'worker', id: r.workerId! }) }, `Open ${who}'s terminal`) : null,
+            btn('Send again', 'send-again', '.primary', 'Types it again as a new attempt (with a new marker)'),
+            btn('It went through', 'went-through', '', 'Records your confirmation that it was typed (shown as yours, not the office’s)'),
+            btn('Abandon', 'abandon', '', 'Stops tracking this attempt; the decision stays as it was'),
+          );
   return h(
     'article.pt-nitem.pt-esc.pt-dsp',
-    { 'data-dispatch': r.id, 'aria-label': unknownLine(r) },
-    h('div.pt-esc-h', {}, h('span.pt-tag.t-block', {}, h('span.pt-tag-i', { 'aria-hidden': 'true' }, '⚠'), 'Unconfirmed'), h('b.pt-esc-t', {}, issue || r.typedAt !== undefined ? unknownLine(r) : `Couldn't confirm your answer was typed to ${who}`)),
+    { 'data-dispatch': r.id, 'aria-label': noIssue ? OFF_GITHUB_TITLE : unknownLine(r) },
+    h('div.pt-esc-h', {}, h('span.pt-tag.t-block', {}, h('span.pt-tag-i', { 'aria-hidden': 'true' }, '⚠'), noIssue ? 'To record' : 'Unconfirmed'), h('b.pt-esc-t', {}, heading)),
     h('p.pt-esc-meta', {}, [`${decisionLabel(r.decision)} rev ${r.answerRev}`, timeAgo(r.updatedAt), why].filter(Boolean).join(' · ')),
-    admin && r.payload ? h('details.pt-dsp-text', {}, h('summary', {}, issue ? 'What was asked' : 'What was sent'), h('pre', {}, r.payload.slice(0, 2000))) : null,
-    h('p.pt-dc-small', {}, issue ? "The office never makes it again by itself: GitHub's search can lag, so an empty search proves nothing." : r.typedAt !== undefined ? `It was typed into ${who}'s terminal, but ${who}'s session never showed it arrive: it may still be sitting in the input box. The office never sends an answer again by itself.` : 'The office restarted while sending. It never sends an answer again by itself.'),
+    admin && r.payload ? h('details.pt-dsp-text', {}, h('summary', {}, noIssue ? 'What was approved' : issue ? 'What was asked' : 'What was sent'), h('pre', {}, r.payload.slice(0, 2000))) : null,
+    h('p.pt-dc-small', {}, noIssue ? 'Its work is the approval’s task. Record as task settles this card and hands the work to the Lead; Abandon settles it without handing it to anyone.' : issue ? "The office never makes it again by itself: GitHub's search can lag, so an empty search proves nothing." : r.typedAt !== undefined ? `It was typed into ${who}'s terminal, but ${who}'s session never showed it arrive: it may still be sitting in the input box. The office never sends an answer again by itself.` : 'The office restarted while sending. It never sends an answer again by itself.'),
     acts,
   );
 }
@@ -77,10 +89,10 @@ export function dispatchNotices(): { el: HTMLElement; update(floor: string | und
   const draw = () => {
     const v = dispatchUnknown(last.floor);
     const list = v?.unsettled ?? [];
-    const next = JSON.stringify([last.floor, last.admin, list.map((r) => [r.id, r.state, r.updatedAt])]);
+    const next = JSON.stringify([last.floor, last.admin, !!v?.offGitHub, list.map((r) => [r.id, r.state, r.updatedAt])]);
     if (next === sig) return;
     sig = next;
-    el.replaceChildren(...list.map((r) => notice(last.floor!, r, last.admin || !!v?.admin, last.go)));
+    el.replaceChildren(...list.map((r) => notice(last.floor!, r, last.admin || !!v?.admin, last.go, !!v?.offGitHub)));
     el.hidden = !list.length;
   };
   onDispatchChanged(draw);

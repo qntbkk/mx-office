@@ -76,13 +76,19 @@ export function benchPrompt(roleId: RoleId, lessons: string, stamp: string): str
   ].join('\n');
 }
 
-/** The standup question to an active Lead. `extra` adds role-specific asks (the analyst's data and memo). */
-export function standupPrompt(roleId: RoleId, date: string, stamp: string, extra = ''): string {
+/**
+ * The standup question to an active Lead. `extra` adds role-specific asks (the analyst's data and memo); `offGitHub`:
+ * the project isn't on GitHub (local only, or Team Server alone), so an approved proposal is a task, never an issue.
+ */
+export function standupPrompt(roleId: RoleId, date: string, stamp: string, extra = '', offGitHub = false): string {
   const role = ROLE_BY_ID.get(roleId)!;
   return [
     `Standup ${date}. Append a standup entry to \`${journalPath(role.team)}\` headed \`## ${stamp} — Standup\` with these sections, short bullets each (write "- none" for an empty one):`,
     '### Done', '### Next', '### Blockers', '### Proposals',
-    'Proposals are what needs the Project Manager (or what you suggest the project does): one per line, `- [kind] Title — why`, kind one of task, scope, design, architecture, peer-review, merge, milestone, client-milestone, budget, human-action. Each becomes an Approve / Reject / Change card for the Project Manager; approved ones become GitHub issues for your team.',
+    'Proposals are what needs the Project Manager (or what you suggest the project does): one per line, `- [kind] Title — why`, kind one of task, scope, design, architecture, peer-review, merge, milestone, client-milestone, budget, human-action. Each becomes an Approve / Reject / Change card for the Project Manager; ' +
+      (offGitHub
+        ? 'approved ones (and those your team may decide itself) come back to you as a task, one at a time, except a human-action, which becomes a hands-on card for a person; this project is not on GitHub, so no issue is made.'
+        : 'approved ones become GitHub issues for your team.'),
     'A hands-on action only a person can do (merge a PR, sign in, paste a key, install a tool, allow something at the terminal, restart a preview) is `human-action`, never `task`, and escalate it too (`office-workers escalate --trigger needs-human`).',
     extra,
     "Don't start new work because of it, and don't end your turn on it: it's a pause in your task, not the end of it.",
@@ -102,7 +108,7 @@ export function standupCompiledPrompt(date: string, pending: number, escalations
 /** To the Project Coordinator, the Project Manager's decisions on proposals since it was last told, in one message. */
 export function outcomesPrompt(decided: Proposal[]): string {
   const line = (p: Proposal) => {
-    const what = p.status === 'approved' ? `APPROVED${p.issue?.number ? ` → issue #${p.issue.number}` : p.issue?.dryRun ? ' (dry run: no issue made)' : ''}` : p.status === 'rejected' ? `REJECTED: ${p.reason ?? 'no reason given'}` : `CHANGE REQUESTED: ${p.reason ?? ''}`;
+    const what = p.status === 'approved' ? `APPROVED${p.issue?.number ? ` → issue #${p.issue.number}` : p.issue?.dryRun ? ' (dry run: no issue made)' : p.issue?.offGitHub ? ` (not on GitHub: no issue${p.taskId ? `; task ${p.taskId}` : ''})` : ''}` : p.status === 'rejected' ? `REJECTED: ${p.reason ?? 'no reason given'}` : `CHANGE REQUESTED: ${p.reason ?? ''}`;
     return `- ${p.by} (${p.team}), ${DECISION_LABEL[p.kind]}: "${p.title}" — ${what}`;
   };
   return [`The Project Manager decided on standup proposals:`, ...decided.map(line), '', `Record them in \`docs/team/management.md\`. Each Lead is told its own decisions by the office: only note in a Lead's journal what another team must plan around. ${NO_REPLY}`].join('\n');

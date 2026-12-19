@@ -38,6 +38,8 @@ import type { TeamFloor } from './types.js';
 import { audit, byWhom } from '../audit/index.js';
 import { decisionsRelayed } from '../chatter/hooks.js';
 import { raiseHandsOn } from '../decisions/hands-on.js';
+import { handOverApproved, handsOver } from './proposal-handover.js';
+import { offGitHubAt } from '../local-only.js';
 
 /** How long the Leads asked live get to answer before the page is compiled without them. */
 export const COLLECT_MS = 20 * 60_000;
@@ -95,7 +97,7 @@ export class StandupRunner {
         const choice: InterruptChoice = !busy ? 'interrupt' : scheduled ? 'journal' : (choices[role.id] ?? 'after');
         if (choice !== 'journal') {
           const key = `${floor.id}:${role.id}`;
-          const r = this.roster.delivery.send(floor, w, standupPrompt(role.id, date, stamp, this.extraFor(floor, role.id, now)), {
+          const r = this.roster.delivery.send(floor, w, standupPrompt(role.id, date, stamp, this.extraFor(floor, role.id, now), !!offGitHubAt(floor.dir)), {
             origin: scheduled ? 'office' : 'person',
             ...(scheduled ? {} : { by }),
             resume: true,
@@ -188,7 +190,11 @@ export class StandupRunner {
     const d = this.roster.data(floor.id);
     s.status = 'compiled';
     s.compiledAt = this.roster.deps.now();
-    for (const p of d.proposals.filter((x) => s.proposalIds.includes(x.id) && x.status === 'auto')) p.issue = await this.makeIssue(floor, p, 'the team');
+    // Not on GitHub: no issue to make, and gh isn't asked (it would only be refused); the work goes to its Lead as a task instead (proposal-handover.ts).
+    for (const p of d.proposals.filter((x) => s.proposalIds.includes(x.id) && x.status === 'auto')) {
+      p.issue = offGitHubAt(floor.dir) ? { offGitHub: true } : await this.makeIssue(floor, p, 'the team');
+      await handOverApproved(this.roster, floor, p, 'the team');
+    }
     s.page = compilePage(s, d.proposals, d.settings.autonomy, floor.name, await blockedOnYou(floor.id));
     // To whoever covers Management: the Coordinator, or on a Solo team the Solo Lead (its daily note in docs/standups).
     const pm = d.members[managerRole(d)];
@@ -218,7 +224,7 @@ export class StandupRunner {
   }
 
   /**
-   * The Project Manager's decision on a proposal: approve (it becomes an issue labelled with its team),
+   * The Project Manager's decision on a proposal: approve (it becomes an issue labelled with its team; off GitHub, its task alone),
    * reject (with the reason) or change (what to change; the Lead can propose it again). The Project
    * Coordinator is told.
    */
@@ -235,15 +241,44 @@ export class StandupRunner {
       // Claimed before the await: two approvals at once used to make two issues (the status check was before it).
       // A durable dispatch (proposal-issue.ts): approved-without-issue on disk before makeIssue, never retried by itself.
       this.approving.add(key);
+      let warning: string | undefined;
       try {
-        const err = await approveWithIssue(this.roster, floor, p, by, why, (marker) => this.makeIssue(floor, p, by, why, env, marker), expectedRev);
-        if (err) return err;
+        const r = await approveWithIssue(this.roster, floor, p, by, why, (marker) => this.makeIssue(floor, p, by, why, env, marker), expectedRev);
+        if (r.error) return r.error;
+        warning = r.warning;
       } finally {
         this.approving.delete(key);
       }
+      // Approved and on disk, its issue made or not: everyone hears it now, once; an unclear issue is the person's warning.
+      await this.announce(floor, p, 'approve', by, why, p.answerRev);
+      return warning;
+    }
+    p.status = decision === 'reject' ? 'rejected' : 'change';
+    await this.announce(floor, p, decision, by, why);
+    return undefined;
+  }
+
+  /**
+   * What follows a durable decision: the hands-on card, who decided and when, the standup page, the Coordinator, the
+   * proposing Lead and the audit. An approval is announced once per answer revision (`rev`): decide calls this, and
+   * so does the applier when an issue left unclear settles later (proposal-issue.ts), which then finds it told. Off
+   * GitHub an approval's work is handed to its Lead (proposal-handover.ts, once per revision, also when it was told
+   * already), and that message is how the Lead hears it; `handOver: false` (a card abandoned) only tells it.
+   */
+  async announce(floor: TeamFloor, p: Proposal, decision: Decision, by: string, why: string | undefined, rev?: number, o: { handOver?: boolean } = {}) {
+    const d = this.roster.data(floor.id);
+    const handing = decision === 'approve' && o.handOver !== false && handsOver(floor, p);
+    if (decision === 'approve') {
+      if (p.status !== 'approved') return;
+      if (rev !== undefined && p.announcedRev === rev) {
+        // Told already (a card settled later): its work still goes to the Lead if it hasn't.
+        if (handing) await handOverApproved(this.roster, floor, p, by, rev);
+        return;
+      }
+      if (rev !== undefined) p.announcedRev = rev;
       // A hands-on action only a person can do: approving it also puts a hands-on card in Needs you, open until I've done it.
       if (p.kind === 'human-action') raiseHandsOn(this.roster, floor, p, by);
-    } else p.status = decision === 'reject' ? 'rejected' : 'change';
+    }
     p.reason = decision === 'approve' ? (why ?? p.reason) : why;
     p.decidedBy = by;
     p.decidedAt = this.roster.deps.now();
@@ -251,11 +286,14 @@ export class StandupRunner {
     if (s?.page) s.page = compilePage(s, d.proposals, d.settings.autonomy, floor.name, await blockedOnYou(floor.id));
     // The member who covers Management hears it with the others, unless it proposed it: then its own note says it.
     if (p.role !== managerRole(d)) this.tellPm(floor, p);
-    // What it proposed and waited on: it hears soon, woken for it if it's asleep (relays.ts).
-    this.roster.relays.noteLead(floor, p.role, decisionNote(p, by), true);
-    audit.record({ floor: floor.id, actor: byWhom(by), action: 'proposal.decide', target: { kind: 'proposal', id: p.id, label: p.title }, summary: `${decision === 'approve' ? 'Approved' : decision === 'reject' ? 'Rejected' : 'Asked for changes to'} the proposal “${p.title}”${p.issue?.number ? ` (issue #${p.issue.number})` : ''}`, details: { decision, reason: why ? { length: why.length } : undefined, issue: p.issue?.number }, severity: 'notice' });
+    // What it proposed and waited on: it hears soon, woken for it if it's asleep (relays.ts). Off GitHub an approval
+    // handed over is the hand-over itself: a note too would come right after the work and drown its `task done`.
+    if (!handing) this.roster.relays.noteLead(floor, p.role, decisionNote(p, by), true);
+    const noIssue = decision !== 'approve' || p.issue?.number || p.issue?.url ? undefined : p.issue?.offGitHub ? 'not on GitHub: no issue' : p.issue?.dryRun ? 'dry run: no issue' : 'its issue not confirmed yet';
+    audit.record({ floor: floor.id, actor: byWhom(by), action: 'proposal.decide', target: { kind: 'proposal', id: p.id, label: p.title }, summary: `${decision === 'approve' ? 'Approved' : decision === 'reject' ? 'Rejected' : 'Asked for changes to'} the proposal “${p.title}”${p.issue?.number ? ` (issue #${p.issue.number})` : noIssue ? ` (${noIssue})` : ''}`, details: { decision, reason: why ? { length: why.length } : undefined, issue: p.issue?.number, ...(noIssue ? { noIssue } : {}), ...(decision === 'approve' && p.taskId ? { task: p.taskId } : {}) }, severity: 'notice' });
+    // Off GitHub there is no issue to hand the work over: the Lead gets it as its task (proposal-handover.ts), once per revision.
+    if (handing) await handOverApproved(this.roster, floor, p, by, rev);
     this.roster.touch(floor);
-    return undefined;
   }
 
   /** Queues a decision for the Project Coordinator, sent with the others a minute after the last. */
@@ -300,6 +338,6 @@ export class StandupRunner {
 
 /** The Lead's note about the Project Manager's decision on its proposal. */
 export function decisionNote(p: Proposal, by: string): string {
-  const what = p.status === 'approved' ? `APPROVED${p.issue?.number ? ` → issue #${p.issue.number}` : p.issue?.dryRun ? ' (dry run: no issue made)' : ''}` : p.status === 'rejected' ? `REJECTED: ${p.reason ?? 'no reason given'}` : `CHANGE REQUESTED: ${p.reason ?? ''} (propose it again once changed)`;
+  const what = p.status === 'approved' ? `APPROVED${p.issue?.number ? ` → issue #${p.issue.number}` : p.issue?.dryRun ? ' (dry run: no issue made)' : p.issue?.offGitHub ? ` (this project isn't on GitHub: no issue${p.taskId ? `; the work is task ${p.taskId}` : ''})` : ''}` : p.status === 'rejected' ? `REJECTED: ${p.reason ?? 'no reason given'}` : `CHANGE REQUESTED: ${p.reason ?? ''} (propose it again once changed)`;
   return `Your proposal “${p.title}” (standup ${p.standup}): ${what} (${by}).`;
 }

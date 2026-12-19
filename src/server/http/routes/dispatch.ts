@@ -2,7 +2,8 @@
 // the floor's dispatches that need a person (outcome unknown: the card in Needs you), POST
 // /api/dispatch/action is a person's choice on one (Send again, It went through, Abandon; for an issue
 // Check GitHub, Create it, It exists: link #…). Every action is an admin's, checked here on the server,
-// from the office's own page. A viewer who isn't an admin sees the cards without the answer's text.
+// from the office's own page. A viewer who isn't an admin sees the cards without the answer's text. On a
+// project that isn't on GitHub the view says so, and the card offers Record as task (no issue) / Abandon.
 import type http from 'node:http';
 import type { Ctx } from '../../office/context.js';
 import { DISPATCH_PERSON_ACTIONS, isDispatchPersonAction, type DispatchView } from '../../../shared/dispatch.js';
@@ -13,18 +14,20 @@ import { fromOffice } from '../origin.js';
 import { refuseStale } from '../../phone-access/reauth.js';
 import type { Route } from '../router.js';
 import { floorParam } from './files.js';
+import { offGitHubAt } from '../../local-only.js';
 
 const fromUs = (req: http.IncomingMessage, ctx: Ctx) => fromOffice(req, ctx.cfg);
 
 /** The floor's records a person must settle (outcome unknown), the answer's text only for admins. */
 export async function dispatchView(ctx: Ctx, floorId: string, admin: boolean): Promise<DispatchView> {
-  const d = rosterOf(ctx).dispatch;
+  const roster = rosterOf(ctx);
+  const d = roster.dispatch;
   await d.ready(floorId);
   const unsettled = d
     .unsettled(floorId)
     .filter((r) => r.state === 'outcome-unknown')
     .map((r) => (admin ? r : { ...r, payload: '', transcriptPath: undefined }));
-  return { floor: floorId, admin, unsettled };
+  return { floor: floorId, admin, unsettled, ...(offGitHubAt(roster.deps.floors().find((f) => f.id === floorId)?.dir) ? { offGitHub: true } : {}) };
 }
 
 export const dispatchRoutes = {

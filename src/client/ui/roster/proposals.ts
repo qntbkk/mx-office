@@ -19,7 +19,7 @@ const STATE: Record<Proposal['status'], string> = {
 export function proposalCard(v: RosterView, p: Proposal, redraw: (v: RosterView) => void): HTMLElement {
   const decide = (decision: string, reason?: string) => void act(v.floor, 'decide', { proposal: p.id, decision, reason }).then((r) => r && redraw(r));
   const open = p.status === 'pending' || p.status === 'change';
-  const issue = p.issue?.url ? h('a', { href: p.issue.url, target: '_blank', rel: 'noopener' }, `#${p.issue.number ?? ''} on GitHub`) : p.issue?.dryRun ? 'dry run: no issue made' : null;
+  const issue = p.issue?.url ? h('a', { href: p.issue.url, target: '_blank', rel: 'noopener' }, `#${p.issue.number ?? ''} on GitHub`) : p.issue?.dryRun ? 'dry run: no issue made' : p.issue?.offGitHub ? (p.taskId ? `not on GitHub: no issue (its work is task ${p.taskId})` : 'not on GitHub: no issue') : null;
   return h(
     'article.ro-prop',
     { class: `ro-prop-${p.status}`, 'data-proposal': p.id },

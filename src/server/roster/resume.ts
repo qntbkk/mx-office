@@ -26,6 +26,7 @@ import { cleanTaskRef, PREV_TASKS_KEPT, type TaskSource } from '../../shared/tas
 import { TaskIds, type Prepared } from './task-ids.js';
 import { PrTaskIds } from './pr-task-ids.js';
 import { reopenStale } from './task-reopen.js';
+import { offGitHubAt } from '../local-only.js';
 
 export interface Assignment {
   /** What to carry on with, one line: "work on GitHub issue #1 (Discovery)". */
@@ -69,8 +70,11 @@ export function outcomeOf(t: Assignment): FinalOutcome | PendingOutcome | 'legac
   return t.pending?.kind ?? 'open';
 }
 
-/** The sources whose task is a note on top of the member's work, never a replacement for it: change requests and model change notes. */
-export const isNoteSource = (s: TaskSource | undefined) => s === 'request' || s === 'mcr';
+/**
+ * The sources whose task is a note on top of the member's work, never a replacement for it: change requests, model
+ * change notes and, off GitHub, an approved proposal handed to its Lead (proposal-handover.ts).
+ */
+export const isNoteSource = (s: TaskSource | undefined) => s === 'request' || s === 'mcr' || s === 'proposal';
 
 
 /** Shorter than this and it's a reply within a task, not a new one. */
@@ -83,9 +87,10 @@ export const TASK_DONE = /\btask done\b/i;
 
 /**
  * A task from what someone sent an agent, or undefined when it's a reply, a question or a slash command.
- * `hire`: a hire's task counts however short or however phrased ("Set up e2e").
+ * `hire`: a hire's task counts however short or however phrased ("Set up e2e"). `offGitHub`: the project has
+ * no issues (server/local-only.ts), so a number in the text never makes it a task about one.
  */
-export function assignmentFrom(raw: unknown, by: string, at: number, hire = false): Assignment | undefined {
+export function assignmentFrom(raw: unknown, by: string, at: number, hire = false, offGitHub = false): Assignment | undefined {
   if (typeof raw !== 'string') return undefined;
   const clean = raw.replace(/\r\n?/g, '\n').trim();
   if (!clean || (!hire && clean.length < MIN_CHARS) || /^\/\S+$/.test(clean)) return undefined;
@@ -93,7 +98,7 @@ export function assignmentFrom(raw: unknown, by: string, at: number, hire = fals
   if (!hire && /\?\s*$/.test(clean) && clean.length < 400) return undefined;
   const first = clean.split('\n').map((l) => l.replace(/^[#>*\-\s]+/, '').trim()).find(Boolean) ?? '';
   if (!first) return undefined;
-  const issue = /(?:issue\s*#?|#)(\d{1,6})\b/i.exec(clean)?.[1];
+  const issue = offGitHub ? undefined : /(?:issue\s*#?|#)(\d{1,6})\b/i.exec(clean)?.[1];
   const text = first.length > TEXT_MAX ? `${first.slice(0, TEXT_MAX - 1)}…` : first;
   return { text, at, by, ...(issue ? { issue: Number(issue) } : {}) };
 }
@@ -195,6 +200,9 @@ export function finishedWhy(l: FinishLook): string | undefined {
   return stillOpen(o) ? undefined : o!.why;
 }
 
+/** Whether the floor's project is off GitHub: its tasks never name an issue (assignmentFrom). */
+const offGitHub = (floor: TeamFloor) => !!offGitHubAt(floor.dir);
+
 /** The member a worker is, and its task record. */
 function memberOf(roster: Roster, floor: TeamFloor, workerId: string) {
   const role = roster.roleOf(floor, workerId);
@@ -227,10 +235,10 @@ export class Tasks {
   /** Records what a member was given to do (`executionId`: the one prepare gave); false when it isn't a member or it isn't a task. */
   assign(floor: TeamFloor, workerId: string, raw: unknown, by: string, source: TaskSource = 'console', executionId?: string): boolean {
     const mm = memberOf(this.roster, floor, workerId);
-    const a = mm && assignmentFrom(raw, by, this.roster.deps.now());
+    const a = mm && assignmentFrom(raw, by, this.roster.deps.now(), false, offGitHub(floor));
     if (!mm || !a) return false;
     this.ids.attach(floor, mm.role, workerId, String(raw), a, source, executionId);
-    // A change request or a model change note is informational to a member at work: what it was on carries on after it.
+    // A change request, a model change note or a handed-over proposal comes on top of a member at work: what it was on carries on after it.
     this.ids.retire(floor, mm.m, a, isNoteSource(source));
     mm.m.task = a;
     this.roster.touch(floor, true);
@@ -266,19 +274,19 @@ export class Tasks {
    */
   prepare(floor: TeamFloor, workerId: string, raw: string, source: TaskSource): Promise<Prepared> {
     const mm = memberOf(this.roster, floor, workerId);
-    const a = mm && assignmentFrom(raw, 'someone', this.roster.deps.now());
+    const a = mm && assignmentFrom(raw, 'someone', this.roster.deps.now(), false, offGitHub(floor));
     return a ? this.ids.prepare(floor, raw, a, source) : Promise.resolve({ text: raw });
   }
 
   /** The same for a hire's task (which counts however short). */
   prepareRole(floor: TeamFloor, raw: string, source: TaskSource = 'hire'): Promise<Prepared> {
-    const a = assignmentFrom(raw, 'someone', this.roster.deps.now(), true);
+    const a = assignmentFrom(raw, 'someone', this.roster.deps.now(), true, offGitHub(floor));
     return a ? this.ids.prepare(floor, raw, a, source) : Promise.resolve({ text: raw });
   }
 
   /** A role's task from its hire (members.ts), once its worker is in (or woken). */
   assignRole(floor: TeamFloor, role: RoleId, raw: unknown, by: string, source: TaskSource = 'hire', executionId?: string) {
-    const a = assignmentFrom(raw, by, this.roster.deps.now(), true);
+    const a = assignmentFrom(raw, by, this.roster.deps.now(), true, offGitHub(floor));
     if (!a) return;
     const m = this.roster.data(floor.id).members[role];
     if (m.workerId) this.ids.attach(floor, role, m.workerId, String(raw), a, source, executionId);

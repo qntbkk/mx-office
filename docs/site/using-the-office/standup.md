@@ -29,7 +29,7 @@ The tab shows *Next: &lt;when&gt;*, or that the daily standup is off.
 
 Each proposal under *Proposals* becomes a card: **✅ Approve**, **❌ Reject** or **✏️ Change**.
 
-- **Approve** opens a GitHub issue labelled `team:<team>` (unless dry run is on).
+- **Approve** opens a GitHub issue labelled `team:<team>` (unless dry run is on). On a project that isn't on GitHub (local only, or Team Server alone) it makes a task with no issue instead and hands it to the Lead that proposed it as its task, for any kind but a hands-on action (that gets its hands-on card instead). A proposal the team may decide itself at your autonomy level is handed over the same way when the standup is compiled. Hand-overs go one at a time per Lead, each once the last is finished, and the Lead goes back to what it was doing afterwards. The Leads' standup question says so (*approved ones (and those your team may decide itself) come back to you as a task, one at a time*).
 - If your autonomy level already allows that kind of decision, the proposal is approved automatically.
 - Your decisions go back to the Coordinator a minute after your last one, and each to the Lead that proposed it, as one short note between its turns, within ten seconds (an asleep Lead is woken for it: it was waiting on your decision). A Lead mid-turn hears it when the turn ends. Both wait through a restart: they're kept in the roster file until they're delivered.
 

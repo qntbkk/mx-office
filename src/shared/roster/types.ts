@@ -132,11 +132,14 @@ export interface Proposal {
   status: ProposalStatus;
   /** Why it was rejected, or what the Project Manager wants changed. */
   reason?: string;
-  issue?: { number?: number; url?: string; dryRun?: boolean; error?: string };
+  /** `offGitHub`: approved on a project that isn't on GitHub, so no issue was made (its work is its task). */
+  issue?: { number?: number; url?: string; dryRun?: boolean; offGitHub?: boolean; error?: string };
   decidedBy?: string;
   decidedAt?: number;
   /** The answer store's revision of the approval, and the dispatch that made its issue (server/dispatch/). */
   answerRev?: number;
+  /** The approval's revision the Lead, the Coordinator and the audit were told of (once, even when its issue settles later). */
+  announcedRev?: number;
   dispatchId?: string;
   /** When it was harvested (ms). Missing on proposals from before release 49: their standup's start stands in. */
   at?: number;
@@ -144,6 +147,12 @@ export interface Proposal {
   taskId?: string;
   /** Closed as a duplicate of this pending proposal (Needs you's clean-up card, server/decisions/duplicates.ts). */
   supersededBy?: string;
+  /**
+   * Off GitHub, its approved work handed to its Lead as a task (server/roster/proposal-handover.ts): the approval's
+   * revision, who approved it and when; `dispatchId` once handed (typed or held), none while it waits for the Lead;
+   * `assignedAt` once typed and made the Lead's task; `refused`: delivery's last refusal, tried again after a back-off.
+   */
+  handover?: { rev: number; by: string; at: number; dispatchId?: string; assignedAt?: number; refused?: { at: number; tries: number; why: string; workerId: string; asleep?: boolean } };
 }
 
 export interface StandupReportView {
