@@ -1,9 +1,10 @@
 // The session pane's terminal: the real `claude` running in the project folder (the office's terminal host,
 // server/expert/session.ts), drawn in an xterm themed for the session screen (its font, colours and padding)
-// and fully interactive: keys and pastes go straight to the pty, nothing else is ever typed into it. It
-// attaches as a viewer of the session's worker (the snapshot, then what follows), fits the pane and claims
-// the pty's size when you type, the way the full terminal window does (ui/terminal.ts). It's made only while
-// the pane is laid out and let go when the screen hides (a hidden xterm froze the page: pm/term-park.ts).
+// and fully interactive: keys and pastes go straight to the pty (a pasted screenshot as its path, ui/term-drops.ts),
+// nothing else is ever typed into it. It attaches as a viewer of the session's worker (the snapshot, then what
+// follows), fits the pane and claims the pty's size when you type, the way the full terminal window does
+// (ui/terminal.ts). It's made only while the pane is laid out and let go when the screen hides (a hidden xterm
+// froze the page: pm/term-park.ts).
 
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
@@ -11,8 +12,12 @@ import { WebLinksAddon } from '@xterm/addon-web-links';
 import type { Net } from '../../net';
 import type { ServerMsg } from '../../../shared/protocol';
 import { store } from '../../state';
+import { droppedPaths } from '../../../shared/drops';
+import { toast } from '../dom';
 import { holdTerminal, terminalHeld } from '../term-holds';
 import { naturalKey } from '../termkeys';
+import { terminalClipKey } from '../termclip';
+import { onPastedFiles, uploadDrop } from '../term-drops';
 import { keepWidths, reuseWidths } from '../term-widths';
 import { writeInSlices } from '../term-write';
 import { TERM_THEME_PORTAL_DARK } from '../termtheme';
@@ -76,6 +81,22 @@ export function sessionTerm(net: Net, host: HTMLElement): SessionTerm {
   };
   net.onMessage(onMsg);
 
+  // A screenshot pasted (Ctrl+V, ⌘V) goes up to the office and the session types its path, as in the
+  // full terminal window (term-drops.ts): claude attaches the picture. The host outlives each xterm.
+  onPastedFiles(host, (files) => {
+    const id = workerId;
+    if (!id) return;
+    void Promise.all(files.map((f) => uploadDrop(id, f))).then(
+      (paths) => {
+        if (workerId !== id || !term) return;
+        sendSize(true);
+        term.paste(droppedPaths(paths));
+        term.focus();
+      },
+      (err: Error) => toast(err.message, 'warn'),
+    );
+  });
+
   const make = () => {
     const t = new Terminal({
       fontFamily: '"JetBrains Mono", "Cascadia Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace',
@@ -93,6 +114,8 @@ export function sessionTerm(net: Net, host: HTMLElement): SessionTerm {
     t.open(host);
     reuseWidths(t);
     t.attachCustomKeyEventHandler((e) => {
+      // Ctrl+C copies a selection and Ctrl+V pastes, off a Mac too (termclip.ts).
+      if (terminalClipKey(t, e)) return false;
       // ⌘⌫, Ctrl+⌫, Shift+Enter and friends edit the prompt the way your own terminal does (termkeys.ts).
       const natural = e.type === 'keydown' && !e.isComposing ? naturalKey(e) : undefined;
       if (natural === undefined) return true;
@@ -101,7 +124,7 @@ export function sessionTerm(net: Net, host: HTMLElement): SessionTerm {
       return false;
     });
     t.onData((data) => {
-      if (!workerId) return;
+      if (!workerId || !data) return;
       sendSize(true);
       net.send({ t: 'term.input', workerId, data });
     });
