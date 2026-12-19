@@ -1,8 +1,9 @@
-// The two ways to see a project, and the buttons between them. Every project opens on its 1D view
+// The ways to see a project, and the buttons between them. Every project opens on its 1D view
 // (/lite: the Command Center, the board, the agents and the tabs); the 2D Office view (/pixel: the floor
 // from above, every agent at a desk) is reached only by the 1D view's Go to Office, and its Return to
 // Project goes back to the 1D view of the same project, landing on the Command Center
-// (shared/start-tab.ts: a link with no ?tab= opens it).
+// (shared/start-tab.ts: a link with no ?tab= opens it). The 3D view (/office3d: the same floor in three
+// dimensions) is reached from the 2D Office view's ⋯ View in 3D, and its Back to 2D goes back there.
 
 import './flatchrome.css';
 import { h } from './dom';
@@ -13,6 +14,9 @@ export const projectUrl = (floor: string | null | undefined): string => (floor ?
 
 /** The 2D Office view of `floor`. */
 export const officeUrl = (floor: string | null | undefined): string => (floor ? `/pixel?floor=${encodeURIComponent(floor)}` : '/home');
+
+/** The 3D view of `floor`. */
+export const office3dUrl = (floor: string | null | undefined): string => (floor ? `/office3d?floor=${encodeURIComponent(floor)}` : '/home');
 
 /** The 1D view's top-bar button to the 2D Office view of the project you're on (`floor()` asked at the click). */
 export function goToOfficeButton(floor: () => string | null | undefined): HTMLElement {

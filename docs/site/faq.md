@@ -120,7 +120,7 @@ Yes: a [test office](administration/test-offices.md) on another port with its ow
 
 ### Where did the 3D office go?
 
-The 3D and Retro views are removed. Every project opens on its **1D view**; **Go to Office** there shows the project from above (the **2D Office view**), and **Return to Project** comes back. Old `/?view=3d` links open the 1D view. See [The two views](concepts/views.md).
+The old walk-around 3D and Retro views are removed. Every project opens on its **1D view**; **Go to Office** there shows the project from above (the **2D Office view**), and **Return to Project** comes back. The 2D Office view's **⋯ › View in 3D** opens a new, lighter [3D view](concepts/views.md#the-3d-view) of the same floor (it needs WebGL 2). Old `/?view=3d` links open the 1D view. See [The views](concepts/views.md).
 
 ### How do I switch to dark mode?
 

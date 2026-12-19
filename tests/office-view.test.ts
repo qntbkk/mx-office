@@ -1,6 +1,7 @@
-// The 2D Office view after the 3D office went: old 3D links redirect to the 1D view, the 2D Office view is
+// The 2D Office view after the old 3D office went: old 3D links redirect to the 1D view, the 2D Office view is
 // reached from Go to Office and left by Return to Project, and its top bar holds only where you are and the
-// way back, with the office's own controls on a toolbar over the canvas.
+// way back, with the office's own controls on a toolbar over the canvas. (The new 3D view at /office3d,
+// reached from the 2D Office view's ⋯, is tests/office3d.test.ts.)
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -85,12 +86,12 @@ test("the 2D Office view's top bar: where you are and Return to Project, nothing
   assert.match(top, /\(bar\.querySelector<HTMLElement>\('#to-home'\) \?\? sep\)\.after\(floor\)/);
 });
 
-test("the 3D view's docs page is gone, and an old link to it lands on The two views", () => {
+test("the old 3D view's docs address lands on the views page", () => {
   assert.match(read('docs/site/concepts/views.md'), /^aliases:\r?\n {2}- using-the-office\/3d-view\r?$/m);
   assert.doesNotMatch(read('docs/site/concepts/views.md'), /\?gfx=low`, `\?gfx=medium`/, 'no graphics presets any more');
 });
 
-test('nothing on the pages offers the 3D office any more', () => {
+test('nothing on the pages offers the old 3D office any more', () => {
   const pages = ['src/client/pixel.ts', 'src/client/lite.ts', 'src/client/home.ts', 'src/client/shared/flatmenu.ts', 'src/client/ui/menuitems.ts', 'src/client/ui/viewpick.ts'];
   for (const f of [...pages, 'src/client/pixel.html', 'src/client/lite.html', 'src/client/home.html']) {
     assert.doesNotMatch(read(f), /3D office|'3d'|'retro'|runIn3d|3D ↗/, `${f} names no 3D office`);

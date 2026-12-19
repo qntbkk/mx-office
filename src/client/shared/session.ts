@@ -1,6 +1,6 @@
 /**
- * Being in the office from one of its flat views, the 1D board (/lite) or the 2D pixel office
- * (/pixel), and the home page (/home): the connection, the windows that hear from it, what you have open for the others to
+ * Being in the office from one of its flat views, the 1D board (/lite), the 2D pixel office
+ * (/pixel) or the 3D view (/office3d), and the home page (/home): the connection, the windows that hear from it, what you have open for the others to
  * see, notifications, and coming in (signing in, and your name the first time).
  */
 import { setPageNet } from './page-net';
@@ -42,7 +42,7 @@ export interface FlatSession {
  * The connection for a flat view (or the home page) at `page`. `openWorker` opens a worker's terminal (a notification
  * clicked); `onMessage` hears every message after the store and the shared windows have.
  */
-export function flatSession(page: '/start' | '/home' | '/clients' | '/lite' | '/pixel' | '/m', openWorker: (id: string) => void, onMessage?: (msg: ServerMsg) => void): FlatSession {
+export function flatSession(page: '/start' | '/home' | '/clients' | '/lite' | '/pixel' | '/office3d' | '/m', openWorker: (id: string) => void, onMessage?: (msg: ServerMsg) => void): FlatSession {
   // Your name and color, if this browser has them. Nobody sees a character of yours, so a look is
   // only made up to connect with.
   const saved = loadProfile();

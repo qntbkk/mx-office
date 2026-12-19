@@ -10,21 +10,13 @@
 // (PeerInfo.lite).
 
 import { store } from './state';
-import { DESK_BY_ID } from '../shared/layout';
-import { trackTitle } from '../shared/jukebox';
-import { clip, $, h, STATUS_LABEL, toast } from './ui/dom';
-import { modelBadge, providerLabel } from './ui/provider';
-import { openBoard } from './ui/boards';
-import { openQueue } from './ui/queue';
-import { openMeeting } from './ui/meeting';
+import { $, h, toast } from './ui/dom';
 import { openPull } from './ui/pull';
-import { openServices } from './ui/services';
-import { openWhiteboard } from './ui/whiteboard';
-import type { BoardActions } from './ui/github/prompts';
 import { summaryLine } from './ui/summary';
 import { waitingInOrder } from './nextup';
 import { flatSession } from './shared/session';
 import { workerActions } from './shared/workers';
+import { officeActions } from './shared/office-actions';
 import { floorPicker } from './shared/floors';
 import { followFloor, leaveForHome } from './shared/address';
 import { renderTitle } from './shared/title';
@@ -36,19 +28,20 @@ import { Camera, driveCamera } from './pixel/camera';
 import { closeMenu, mountChat, officeKeys, openWorkerMenu } from './pixel/hud';
 import { badge, drawLabels, outline, signText, zoneBanner } from './pixel/overlay';
 import { zoneBoxes } from './pixel/zones';
-import { benched, dressFor, leadOf, memberOf, onRoster, refreshRoster, rosterNow, setRoster, signLine, tagFor, zoneOf } from './pixel/teams';
+import { benched, dressFor, leadOf, onRoster, refreshRoster, rosterNow, setRoster, signLine, tagFor } from './pixel/teams';
+import { deskTip, hotspotTip, workerTip } from './pixel/tips';
 import { helpersOf, isSubagentId, openSubagentAt, subagentTip } from './pixel/subagents';
 import { BREAK_WORDS, breakAt } from './pixel/breaks';
-import { ZONE_BY_TEAM, ZONES } from '../shared/zones';
+import { ZONES } from '../shared/zones';
 import type { MemberView } from '../shared/roster/types';
 import { paintScene } from './pixel/scene';
 import { blitCrisp } from './pixel/blit';
 import { colorThemes, currentTheme } from './ui/colortheme';
 import { portalBar } from './ui/portal/topbar';
-import { returnToProjectButton } from './ui/viewpick';
+import { office3dUrl, returnToProjectButton } from './ui/viewpick';
 import { menuItem, openDropdown, type HudAction } from './ui/menu';
 import type { Modal } from './ui/dom';
-import { flatMenu, openDocs } from './shared/flatmenu';
+import { flatMenu } from './shared/flatmenu';
 import { tabBadge } from './ui/badge';
 import { routerMessage, routerOverlay, routerSpot, startRouter } from './pixel/router-room';
 import { installPhone, type Phone } from './ui/phone';
@@ -102,30 +95,8 @@ budget.feed.on(() => loading.done('budget', budget.feed.floor()?.floor));
 followFloor();
 const stage = $('stage');
 
-// ---- What the office's things open ---------------------------------------------------------------------
-function boardActions(): BoardActions {
-  return {
-    queue: (prompt, title, issue, provider, model, effort) => net.send({ t: 'queue.add', prompt, title, issue, provider, model, effort }),
-    assign: (prompt, title, issue) => workers.send(`🤖 ${title}`, { initial: prompt }, issue),
-    ask: (context, title) => workers.send(`✍️ ${title}`, { context }),
-    goToDesk: (deskId) => {
-      const w = store.workerAtDesk(deskId);
-      if (w) workers.open(w.id);
-    },
-    meeting: () => showMeeting(),
-  };
-}
-function showMeeting() {
-  openMeeting(net, {
-    openTerminal: workers.open,
-    openPr: (id) => {
-      const w = store.workers.get(id);
-      const it = w?.pr && store.pulls.items.find((p) => p.number === w.pr!.number);
-      if (it) openPull(it, net, boardActions());
-      else if (w?.pr) window.open(w.pr.url, '_blank', 'noopener');
-    },
-  });
-}
+// ---- What the office's things open (shared/office-actions.ts, the 3D view's too) ----------------------------
+const { boardActions, showMeeting, hotspotActions } = officeActions(net, workers);
 
 /** How a Lead stands, in a few words, for its zone's signpost. */
 const MEMBER_STATUS: Record<MemberView['status'], string> = { 'not-hired': 'not hired', working: 'working', 'needs-you': 'needs you', idle: 'idle', asleep: 'asleep', benching: 'writing handoff', benched: 'benched' };
@@ -144,33 +115,7 @@ function zoneLine(team: MemberView['team']): () => string {
 }
 const spots = (f: Frame) => [
   routerSpot(f, stage),
-  ...hotspots(f, {
-    board: (kind) => openBoard(kind, net, boardActions()),
-    queue: () => openQueue(net, { openTerminal: workers.open }),
-    whiteboard: () => openWhiteboard(net),
-    meeting: showMeeting,
-    floors: () => location.assign('/home'),
-    services: () => openServices(),
-    docs: openDocs,
-    station: (kind, deskId) => workers.askStation(kind, deskId),
-    hired: (deskId) => !!store.workerAtDesk(deskId),
-    counts: () => ({
-      issues: store.issues.items.filter((i) => i.state === 'OPEN').length,
-      pulls: store.pulls.items.filter((p) => p.state === 'OPEN').length,
-      queue: store.queue.tasks.filter((t) => t.status !== 'done').length,
-      services: store.services.items.length,
-    }),
-    zones: () => ZONES.map((z) => ({ team: z.team, title: `${z.icon} ${z.name}`, sub: zoneLine(z.team) })),
-    say: {
-      jukebox: () => (store.jukebox.on ? `♪ ${trackTitle(store.jukebox)}` : 'Off'),
-      machine: () => `CPU ${Math.round(store.machine.cpu)}% of ${store.machine.cores} cores · memory ${Math.round((store.machine.memUsed / Math.max(1, store.machine.memTotal)) * 100)}%${store.machine.pressure ? ` · ${store.machine.pressure}` : ''}`,
-      whiteboard: () => (store.drawing.length ? `✏️ ${store.drawing.length} drawing on it now` : 'Draw on it together, live'),
-      meeting: () => {
-        const m = store.meeting.current;
-        return m?.status === 'running' ? `In a meeting: ${clip(m.title, 60)}` : 'Agents work through a question or a task together';
-      },
-    },
-  }),
+  ...hotspots(f, hotspotActions(() => ZONES.map((z) => ({ team: z.team, title: `${z.icon} ${z.name}`, sub: zoneLine(z.team) })))),
 ];
 
 // ---- Drawing --------------------------------------------------------------------------------------
@@ -315,8 +260,9 @@ function hitAt(clientX: number, clientY: number): Spot | Hotspot | null {
 }
 
 function tipFor(s: Spot | Hotspot): HTMLElement[] | null {
-  if (!('kind' in s)) return [h('b', {}, s.title), h('div.px-dim', {}, s.sub()), s.action ? h('div.px-hint', {}, `🖱️ ${s.action}`) : null].filter((x): x is HTMLElement => !!x);
-  if (s.kind === 'desk') return [h('b', {}, `${DESK_BY_ID.get(s.id)?.label ?? 'Desk'} · free`), h('div.px-hint', {}, '✨ Click to give someone new work here')];
+  // The things about the room, a free desk and a worker: the 3D view's cards too (pixel/tips.ts).
+  if (!('kind' in s)) return hotspotTip(s);
+  if (s.kind === 'desk') return deskTip(s.id);
   // A Lead's subagent at work beside its desk, or benched on a break (pixel/subagents.ts).
   if (s.kind === 'subagent' || isSubagentId(s.id)) return subagentTip(rosterNow(), s.id);
   if (s.kind === 'lead') {
@@ -328,23 +274,7 @@ function tipFor(s: Spot | Hotspot): HTMLElement[] | null {
   }
   if (s.kind === 'dog') return store.dog ? [h('b', {}, `🐕 ${store.dog.name}`), h('div.px-dim', {}, `The office dog · ${store.dog.act}`)] : null;
   const w = store.workers.get(s.id);
-  if (!w) return null;
-  const member = memberOf(w), zone = zoneOf(w);
-  const team = member ? ZONE_BY_TEAM.get(member.team) : undefined;
-  // Its role and team for a Lead; for anyone else, whose patch it's borrowing a desk in, if anyone's.
-  const role = member ? `${member.icon} ${member.title} · ${team?.name ?? member.team}` : zone ? `Not on the team · at a desk in the ${zone.name}` : 'Not on the team · open floor';
-  const task = w.task?.name ?? w.title ?? (w.prompt ? clip(w.prompt, 90) : undefined);
-  const now = w.status === 'needs_input' ? `🙋 ${w.activity ?? 'Waiting on an answer'}` : w.status === 'done' ? w.task?.summary && `✅ ${clip(w.task.summary, 120)}` : (w.task?.summary ?? w.activity);
-  const model = w.kind === 'agent' ? modelBadge(w.provider, w.model, w.effort, w.usage?.model) : undefined;
-  const runs = w.kind === 'agent' ? `⚙️ ${providerLabel(w.provider, store.project)}${model ? ` · ${model}` : member ? ` · 🧠 ${member.model}` : ''}` : '🐚 shell';
-  return [
-    h('b', {}, w.name, h('span.pill', { class: w.status }, STATUS_LABEL[w.status] ?? w.status)),
-    h('div.px-role', { style: team ? `--team: ${team.color}` : '' }, role),
-    task ? h('div.px-task', {}, task) : null,
-    now ? h('div', {}, clip(now, 140)) : null,
-    h('div.px-dim', {}, [runs, DESK_BY_ID.get(w.deskId)?.label, w.pr && `🔀 PR #${w.pr.number}`].filter(Boolean).join(' · ')),
-    h('div.px-hint', {}, '🖱️ Terminal · right-click for more'),
-  ].filter((x): x is HTMLElement => !!x);
+  return w ? workerTip(w) : null;
 }
 
 const kindOf = (s: Spot | Hotspot | null) => (s && 'kind' in s ? s.kind : 'thing');
@@ -437,7 +367,7 @@ addEventListener('keydown', (e) => {
   draw(performance.now());
 });
 
-// ---- The toolbar's ⋯: the next one waiting, the chat, fitting the floor, and the keys -------------------------
+// ---- The toolbar's ⋯: the next one waiting, the chat, fitting the floor, View in 3D, and the keys -------------------------
 let more: Modal | null = null;
 const moreBtn = $('px-more');
 moreBtn.addEventListener('click', () => {
@@ -446,6 +376,8 @@ moreBtn.addEventListener('click', () => {
     { id: 'waiting', icon: '🙋', label: 'Next agent waiting on you', section: 'Open', key: 'N', run: nextWaiting },
     { id: 'chat', icon: '💬', label: 'Chat', section: 'Open', key: 'T', run: () => chat.open() },
     { id: 'fit', icon: '🔍', label: 'Fit the whole floor', section: 'Open', key: '0', run: () => zoom(0) },
+    // The same floor in three dimensions (office3d.ts), which comes back here with Back to 2D.
+    { id: 'view3d', icon: '🧊', label: 'View in 3D', section: 'Open', run: () => location.assign(office3dUrl(store.floor)) },
   ];
   const close = () => more?.close();
   const keys = h('p.menu-foot.px-keys', { 'aria-label': 'Keys' }, ...([['Click', 'open'], ['Right-click', 'menu'], ['+ −', 'zoom'], ['← →', 'pan']] as const).map(([k, what]) => h('span', {}, h('kbd', {}, k), ` ${what}`)));

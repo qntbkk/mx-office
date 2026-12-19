@@ -1,6 +1,6 @@
 ---
 title: Keyboard shortcuts
-description: Keys in the docs, the 1D view, the 2D Office view and the 2D Overview.
+description: Keys in the docs, the 1D view, the 2D Office view, the 3D view and the 2D Overview.
 weight: 7
 ---
 
@@ -51,6 +51,21 @@ The [📱 Team phone](../using-the-office/team-phone.md) button is in the page's
 | + / = · − · 0 | Zoom in · out · fit |
 | Arrows | Pan |
 | Esc | Close the menu |
+
+## 3D view
+
+| Key | Does |
+|---|---|
+| N | Next worker that needs you (the view slides over to them) |
+| Arrows | Move the office |
+| Q · E | Turn left · right |
+| + / = · − · 0 | Zoom in · out · fit |
+| Tab | The list of who's here and what's in the room |
+| Enter | In the list: the worker's terminal, or what the thing does |
+| Shift+F10 · menu key | In the list: the worker's menu |
+| Esc | Close the menu |
+
+Drag to turn, right-drag to move, the wheel to zoom; click a worker for its terminal, right-click for its menu.
 
 ## 2D Overview (home)
 

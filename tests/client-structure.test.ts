@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 
@@ -11,6 +12,8 @@ const read = (file: string) => readFileSync(file, 'utf8');
  * With `types`, type-only ones too; without, what's loaded at run time.
  */
 function importsOf(file: string, types = true): string[] {
+  const key = `${types}:${file}`;
+  if (seenImports.has(key)) return seenImports.get(key)!;
   const out: string[] = [];
   // Static imports, and dynamic ones (`import('./x')`: a module a page loads only when it's needed, like the wizard).
   for (const m of read(file).matchAll(/^\s*(import|export)\s(type\s)?[^'"]*?from\s+'(\.[^']+)'|^\s*import\s+'(\.[^']+)'|\bimport\(\s*'(\.[^']+)'\s*\)/gm)) {
@@ -24,8 +27,11 @@ function importsOf(file: string, types = true): string[] {
     assert.ok(found, `${path.relative(client, file)} imports ${spec}, which is not there`);
     out.push(found);
   }
+  seenImports.set(key, out);
   return out;
 }
+/** What importsOf found, per file: the pages share most of their modules. */
+const seenImports = new Map<string, string[]>();
 
 /** Every module `entry` loads at run time, itself included. */
 function graph(entry: string): Set<string> {
@@ -40,21 +46,53 @@ function graph(entry: string): Set<string> {
   return seen;
 }
 
-// The pages the browser loads (each an entry in vite.config.ts) and what they load. The 3D office (its
-// page at /, main.ts, three.js and the core/, features/, input/, world/, player/ and models/ folders) is
-// gone: / opens the 1D view now (server/http/routes/pages.ts), so nothing here may bring it back.
-const ENTRIES = ['lite.ts', 'pixel.ts', 'start.ts', 'home.ts', 'clients.ts', 'firm.ts', 'docs.ts', 'm.ts', 'setup.ts', 'login.ts', 'claim.ts', 'join.ts'];
+// The pages the browser loads (each an entry in vite.config.ts) and what they load. The old 3D office (its
+// page at /, main.ts and the core/, features/, input/, world/, player/ and models/ folders) is gone: / opens
+// Home now (server/http/routes/pages.ts), so nothing here may bring it back. The 3D view at /office3d is new
+// and lean: three.js is imported under office3d/ only and loaded by office3d.html alone, its floor built in
+// code, with no model files.
+const ENTRIES = ['lite.ts', 'pixel.ts', 'office3d.ts', 'start.ts', 'home.ts', 'clients.ts', 'firm.ts', 'docs.ts', 'm.ts', 'setup.ts', 'login.ts', 'claim.ts', 'join.ts'];
 
-test('the 3D office is gone: no page, no three.js, none of its folders', () => {
-  for (const f of ['main.ts', 'index.html', 'style.css', 'graphics.ts', 'core', 'features', 'input', 'world', 'player', 'models', 'lab', 'sound']) assert.ok(!existsSync(path.join(client, f)), `src/client/${f} is gone`);
-  const pkg = JSON.parse(read(path.join(client, '../../package.json')));
-  for (const dep of ['three', '@types/three']) assert.ok(!pkg.dependencies?.[dep] && !pkg.devDependencies?.[dep], `package.json has no ${dep}`);
-  const vite = read(path.join(client, '../../vite.config.ts'));
-  assert.doesNotMatch(vite, /src\/client\/index\.html/, 'vite builds no 3D page');
-  for (const rel of readdirSync(client, { recursive: true }) as string[]) {
-    if (!/\.(ts|html)$/.test(rel)) continue;
-    assert.doesNotMatch(read(path.join(client, rel)), /from 'three(?:\/[^']*)?'/, `${rel} imports three.js`);
+/** Whether a client module imports three.js (`three`, or `three/addons/...`), statically or when it's needed. */
+const threeOf = new Map<string, boolean>();
+const importsThree = (file: string): boolean => {
+  if (!threeOf.has(file)) threeOf.set(file, /(?:from\s+|import\s*\(\s*|^\s*import\s+)'three(?:\/[^']*)?'/m.test(read(file)));
+  return threeOf.get(file)!;
+};
+
+test('three.js is the 3D view\'s alone: imported under office3d/, loaded only by office3d.html, none of the old office back', () => {
+  const removed = ['main.ts', 'index.html', 'style.css', 'graphics.ts', 'core', 'features', 'input', 'world', 'player', 'models', 'lab', 'sound'];
+  for (const f of removed) {
+    assert.ok(!existsSync(path.join(client, f)), `src/client/${f} is gone`);
+    assert.ok(!existsSync(path.join(client, 'office3d', f)), `src/client/office3d/${f} doesn't bring it back`);
   }
+  // Pinned exactly, and only for the build (Vite bundles it into the 3D view's page).
+  const pkg = JSON.parse(read(path.join(client, '../../package.json')));
+  for (const dep of ['three', '@types/three']) {
+    assert.match(pkg.devDependencies?.[dep] ?? '', /^\d+\.\d+\.\d+$/, `package.json pins ${dep} to an exact version`);
+    assert.ok(!pkg.dependencies?.[dep], `${dep} isn't installed with the office`);
+  }
+  const vite = read(path.join(client, '../../vite.config.ts'));
+  assert.match(vite, /src\/client\/office3d\.html/, 'vite builds the 3D view');
+  assert.doesNotMatch(vite, /src\/client\/index\.html/, 'vite builds no page at /');
+  // Every module that imports three.js is under office3d/.
+  const all = (readdirSync(client, { recursive: true }) as string[]).map((rel) => rel.split(path.sep).join('/'));
+  const three = all.filter((rel) => /\.(ts|html)$/.test(rel) && importsThree(path.join(client, rel)));
+  assert.ok(three.length > 0, 'the 3D view imports three.js');
+  for (const rel of three) assert.ok(rel.startsWith('office3d/'), `${rel} imports three.js outside office3d/`);
+  // No other page reaches it, and office3d.html is the one page whose script does.
+  for (const entry of ENTRIES) {
+    const reaches = [...graph(path.join(client, entry))].some(importsThree);
+    assert.equal(reaches, entry === 'office3d.ts', `${entry} ${entry === 'office3d.ts' ? 'loads' : "doesn't load"} three.js`);
+  }
+  const pages = all.filter((rel) => rel.endsWith('.html') && !rel.includes('/'));
+  for (const page of pages) {
+    const script = /<script type="module" src="\.\/([^"]+)"/.exec(read(path.join(client, page)))?.[1];
+    if (script) assert.equal(script === 'office3d.ts', page === 'office3d.html', `${page} loads ${script}`);
+  }
+  // Built in code: no model files, and no Blender sources.
+  const tracked = execFileSync('git', ['ls-files'], { cwd: path.join(client, '../..'), encoding: 'utf8' }).split('\n');
+  assert.deepEqual(tracked.filter((f) => /\.(glb|gltf|blend)$/i.test(f) || /(^|\/)blender\//.test(f)), [], 'no 3D model files');
 });
 
 test('every client module is loaded by one of the pages: nothing is left over', () => {
@@ -73,9 +111,10 @@ test('every client module is loaded by one of the pages: nothing is left over', 
   assert.deepEqual(left, [], 'modules no page loads');
 });
 
-// The 1D view (lite.ts, at /lite), the 2D Office view (pixel.ts, at /pixel), the home page (home.ts, at
-// /home), The Firm (firm.ts, at /firm), the docs (docs.ts, at /docs) and the phone version (m.ts, at /m).
-for (const entry of ['lite.ts', 'pixel.ts', 'home.ts', 'clients.ts', 'firm.ts', 'docs.ts', 'm.ts']) {
+// The 1D view (lite.ts, at /lite), the 2D Office view (pixel.ts, at /pixel), the 3D view (office3d.ts, at
+// /office3d), the home page (home.ts, at /home), The Firm (firm.ts, at /firm), the docs (docs.ts, at /docs)
+// and the phone version (m.ts, at /m).
+for (const entry of ['lite.ts', 'pixel.ts', 'office3d.ts', 'home.ts', 'clients.ts', 'firm.ts', 'docs.ts', 'm.ts']) {
   test(`${entry} loads only modules that are there`, () => {
     const page = graph(path.join(client, entry));
     assert.ok(page.size > 1, `${entry} loads something`);

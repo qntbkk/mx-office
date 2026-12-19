@@ -56,7 +56,7 @@ test('the Mx Office wordmark and every page’s 🏠 open Home, not the Projects
   assert.match(bar, /if \(opts\.onHome && location\.pathname === HOME_PAGE\)/, 'only Home keeps the wordmark on the page');
   assert.match(bar, /label: 'Home', hint: [^\n]*href: HOME_PAGE/, 'the launcher lists Home');
   assert.match(bar, /label: 'Projects', hint: [^\n]*href: '\/home'/, 'and still the Projects page');
-  for (const f of ['lite.html', 'pixel.html', 'home.html', 'clients.html', 'firm.html', 'setup.html']) assert.match(read(`src/client/${f}`), /<a id="to-home" class="btn" href="\/start"/, f);
+  for (const f of ['lite.html', 'pixel.html', 'office3d.html', 'home.html', 'clients.html', 'firm.html', 'setup.html']) assert.match(read(`src/client/${f}`), /<a id="to-home" class="btn" href="\/start"/, f);
   assert.match(read('src/client/start.html'), /<a id="to-home" class="btn on" href="\/start" aria-current="page"/);
   assert.match(read('src/client/home.html'), /<title>Projects · Mx Office<\/title>/);
 });

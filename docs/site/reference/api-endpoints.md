@@ -268,6 +268,7 @@ Actions: `hire`, `bench`, `rename`, `model`, `settings`, `standup`, `decide`, `e
 | `/home` | The Projects page |
 | `/lite` | The 1D view |
 | `/pixel` | The 2D view |
+| `/office3d` | The 3D view (needs WebGL; otherwise it opens `/pixel`) |
 | `/clients` | The Clients page: every client's card (`?client=<id>` opens a client's page; `/home?tab=portfolios` comes here) |
 | `/firm` | The Firm (`?report=<id>` opens a report) |
 | `/setup` | 🚀 [First-run setup](../get-started/new-machine.md#step-3-the-first-run-setup) |

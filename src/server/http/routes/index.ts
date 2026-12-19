@@ -27,6 +27,7 @@ import { mergeGateRoutes } from './merge-gate.js';
 import { homeRoutes } from './home.js';
 import { desktopRoutes } from './desktop.js';
 import { startRoutes } from './start.js';
+import { office3dRoutes } from './office3d.js';
 import { pageRoutes } from './pages.js';
 import { prShotRoutes } from './prshots.js';
 import { rankingRoutes } from './ranking.js';
@@ -341,6 +342,7 @@ export const routes: readonly Route[] = [
   pageRoutes.firm,
   pageRoutes.lite,
   pageRoutes.pixel,
+  office3dRoutes.page,
   mobileRoutes.page,
   pageRoutes.docs,
   pageRoutes.bundle,

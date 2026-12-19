@@ -58,9 +58,13 @@ An id that isn't one of these opens the project as if no tab were asked. A link 
 
 `/pixel?floor=<id>`.
 
+## 3D view (`/office3d`)
+
+`/office3d?floor=<id>`. Add `&fallback=off` to skip the checks that hand over to the 2D Office view when your system asks for less motion or the drawing is too slow (a software renderer, a headless browser). Without WebGL it still opens the 2D Office view. See [The 3D view](../concepts/views.md#the-3d-view).
+
 ## Home (`/start`) and old links (`/`)
 
-`/start` is Home. It takes no parameters and tidies any away. A bare `/` (or `/index.html`) goes to Home. `/?floor=<id>` opens that project's 1D view, and any other old 3D-view link (`/?view=3d`, `/?gfx=low`) opens the 1D view (the 3D and Retro views are gone).
+`/start` is Home. It takes no parameters and tidies any away. A bare `/` (or `/index.html`) goes to Home. `/?floor=<id>` opens that project's 1D view, and any other old 3D-view link (`/?view=3d`, `/?gfx=low`) opens the 1D view (the old 3D and Retro views are gone; the 3D view is at `/office3d`).
 
 ## Projects page (`/home`)
 
@@ -86,7 +90,7 @@ The address is tidied back to `/home` once it's open; this browser remembers the
 
 | Address | What |
 |---|---|
-| `/login?next=<page>` | Sign in, then go back to that page (Home, Projects, a project, the 2D view, the docs or the phone version) |
+| `/login?next=<page>` | Sign in, then go back to that page (Home, Projects, a project, the 2D or 3D view, the docs or the phone version) |
 | `/login#key=<key>` | A one-time sign-in link from the office's terminal |
 | `/join#<token>` | An invite link: make your own account |
 | `/claim?t=<token>` | A one-time password reveal (the token works once) |

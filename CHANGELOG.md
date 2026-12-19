@@ -6,7 +6,10 @@ next one. Each entry says what you'll notice, then anything to know. Commit hash
 
 ## Unreleased
 
-Nothing waiting yet.
+- **A 3D view of the office.** The 2D Office view's toolbar **⋯** has **View in 3D**, which opens the project's floor in three dimensions at `/office3d?floor=<id>`: drag to turn it, right-drag to move it, the wheel to zoom, **Fit** (or **0**) to see it all, **Q** / **E** to turn and the arrows to move. The floor is the 2D Office view's floor plan: the walls, each team's patch, the desks, the kiosks, the meeting room, Jeff's Router room, the boards, the lounge and the rest, in the project's colours and with its name on the floor; the walls between you and the room drop to a low edge as you turn. Its top bar is the 2D Office view's, with **Back to 2D** and **Return to Project**. It draws only when something changes, so an idle office costs the graphics card nothing.
+- **People in the 3D view.** Every agent is a figure at its desk in its own colour, with its name over its head and a ring in its status colour: working, waiting on you, idle or blocked (its folder deleted, or its tests failing again and again), with a legend under the status line. A status change recolours it and a move walks it over to its new desk; nothing else is drawn again. Clicking an agent, a free desk or a board, the whiteboard, the meeting table and the rest does what it does on the 2D Office view, with the same hover cards; right-click an agent for its menu, and **N** slides the view over to whoever's waiting. **Tab** reaches a list of who's here and what's in the room: **Enter** opens a terminal, **Shift+F10** the agent's menu.
+- It needs WebGL. Without it, with reduced motion asked for, when it draws under 20 frames a second for about 3 seconds, or when the graphics card stops drawing it, the page says why and opens the 2D Office view of the same project. `&fallback=off` skips the motion and speed checks.
+- three.js is back as a build dependency, pinned exactly and loaded by the 3D view's page only: the 1D and 2D views don't load it. The floor is built in code; there are no model files.
 
 ## 2026-11-09 · release 86 (`0c31cb9`)
 

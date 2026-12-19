@@ -10,7 +10,7 @@ The **2D Office view** (`/pixel?floor=<id>`) draws the project from above in pix
 
 ## Top bar and toolbar
 
-The top bar only says where you are and how to get back: **OFFICE · &lt;project&gt;** (switching project opens that project's office), **Return to Project**, and the bar's icons (bell, help, dark mode, 🎨, your avatar for the ☰ menu). Everything about the office itself is on its **toolbar** over the top of the canvas: the project's status line on the left, then its budget chip, **● Running | Pause** and the office's spend today; **− Fit +** and **⋯** (next agent waiting, chat, fit, and the keys) on the right. See [Top bar & menu](top-bar-and-menu.md#the-2d-office-views-top-bar).
+The top bar only says where you are and how to get back: **OFFICE · &lt;project&gt;** (switching project opens that project's office), **Return to Project**, and the bar's icons (bell, help, dark mode, 🎨, your avatar for the ☰ menu). Everything about the office itself is on its **toolbar** over the top of the canvas: the project's status line on the left, then its budget chip, **● Running | Pause** and the office's spend today; **− Fit +** and **⋯** (next agent waiting, chat, fit, **View in 3D**, and the keys) on the right. **View in 3D** opens the same project in the [3D view](../concepts/views.md#the-3d-view). See [Top bar & menu](top-bar-and-menu.md#the-2d-office-views-top-bar).
 
 Under the top bar is the project's [progress bar](progress-and-acceptance.md), as on the 1D view. Its setup stages open the 1D view's Command Center.
 
