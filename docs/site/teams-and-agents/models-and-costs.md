@@ -32,6 +32,7 @@ The office leaves it out when `--agent-args` already set a mode of their own (`-
 - Every worker card: **💵 cost** and tokens.
 - The board's summary line, and the Command Center: **💰 $x today · $y all told on this project**.
 - **Home → 📊 Statistics**: spent today and all-time, per project.
+- **Jeff · Router**: his card on the Analysis tab shows what he cost the project today and over 14 days. His quick first look is Jev (not priced) or Claude Haiku; his second look, before he raises an ask, runs on **Sonnet at high effort** by default (about 3 calls an hour on a busy project, capped at 20 an hour office-wide; Opus at most 10). Pick Haiku there, or in ⚙️ Settings › ⚖️ Jeff · Router, to spend less. See [Jeff · Router](../automation/jeff-router.md#what-he-costs).
 - **The Firm**: an audit's estimate before you call it, its spend against the budget cap while it runs, and its cost in the report. Reviewers default to Fable 5.1 ($10 / $50 per million input / output tokens). See [The Firm](../using-the-office/the-firm.md#budget-and-time).
 
 ## The daily cost cap

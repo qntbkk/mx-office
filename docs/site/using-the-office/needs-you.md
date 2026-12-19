@@ -92,6 +92,10 @@ Two kinds of item are drawn **only by the Portal Overview's Needs you card** (`s
 
 In a classic theme, neither shows in Needs you. To settle an unconfirmed answer, open the project's Overview in a Portal theme. An answered client question also shows its record state on its own card on the [Questions](questions.md) page.
 
+## Team decides: a countdown and Veto / change
+
+At 3 Delegated and 4 Autonomous, an agent's escalation the level lets the team decide, raised with a recommendation, is an **FYI** card marked **Team decides**: what the agent will do, how long is left (*12 min left*), and **Veto / change**. It doesn't count as waiting on you. When the window ends, the agent is told to go ahead with its recommendation (audited `escalation.auto-decided`). **Veto / change** opens a small dialog: before the window ends it makes the card your decision (write an answer there to send it at once); after it, the agent is told to undo or change what it did. A routed Autonomous question shows who it went to instead. See [Team decides, you may veto](../teams-and-agents/autonomy.md#team-decides-you-may-veto).
+
 ## Cards that close themselves
 
 A card whose subject is done is closed by the office, with the reason on it (*Closed by the office: The commit it asks about (@abc1234) is on main now*), so the count is what's really waiting. Nothing is sent to the agent, and the closed card stays in the escalation's history. Every two minutes per project, and a few seconds after an escalation is raised or a merge lands, from local git only (audited `escalation.auto-resolved`):

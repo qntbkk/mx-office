@@ -2,29 +2,46 @@
 // Project Manager? which team is this issue for?), answered by Jev, TypeSafe AI's fast "System One"
 // model, when there's a key and Jev is healthy, else by one cheap Claude Haiku call (the analyzer's
 // Haiku runner: the `claude` CLI, capped per hour). Text is redacted and clipped before it leaves.
-// Any failure is "no answer": the callers then just keep their own rule. See roster/jeff.ts for the
-// judgements themselves and docs/teams.md for what he does.
+// Any failure is "no answer": the callers then just keep their own rule. His second look (judgement.ts) runs
+// on a runner of its own, on the model and effort the floor chose (Sonnet, high, by default), so a long
+// think never holds up the quick first looks. See roster/jeff.ts for the judgements themselves and
+// docs/teams.md for what he does.
 
-import type { JeffStatus } from '../../shared/judge.js';
-import { Haiku } from '../analysis/llm.js';
+import type { JeffModel, JeffStatus } from '../../shared/judge.js';
+import type { AgentEffort } from '../../shared/providers.js';
+import { Haiku, type CallOpts, type CostedAnswer } from '../analysis/llm.js';
 import { childEnv } from '../workers/env.js';
 import { resolveCommand } from '../workers/process.js';
 import { JevKey } from './key.js';
 import { meterUnpriced, withBilling } from '../budget/meter.js';
 import { Breaker, clipState, FALLBACK_SYSTEM, fallbackInput, fallbackSchema, JEV_URL, jevRequest, parseFallback, parseJev, type Questions, type Verdict } from './pure.js';
+import { JUDGEMENT_SYSTEM, judgementSchema, parseJudgement, type JudgementVerdict } from './judgement.js';
 
 export type { Answer, Answers, Question, Questions, Verdict } from './pure.js';
+export type { JudgementVerdict } from './judgement.js';
 
 /** The part of the analyzer's Haiku runner Jeff uses (tests pass a fake). */
 export interface HaikuLike {
   readonly enabled: boolean;
-  ask(system: string, input: string, schema: object): Promise<any | null>;
+  /** False when there's no model behind it at all (no `claude` CLI), as opposed to paused for a while. */
+  readonly available?: boolean;
+  ask(system: string, input: string, schema: object, opts?: CallOpts): Promise<any | null>;
+  /** The answer with its cost, when the runner can price it. */
+  askCosted?(system: string, input: string, schema: object, opts?: CallOpts): Promise<CostedAnswer | null>;
+}
+
+/** The second look's model and effort (the floor's Jeff settings). */
+export interface JudgementOpts {
+  model: JeffModel;
+  effort: AgentEffort;
 }
 
 export interface JudgeDeps {
   fetch?: typeof fetch;
   key?: () => string | undefined;
   haiku?: HaikuLike | null;
+  /** The second look's runner (a `claude` CLI runner of its own by default; null for none). */
+  thinker?: HaikuLike | null;
   now?: () => number;
   /** How long Jev gets before it counts as down. */
   timeoutMs?: number;
@@ -41,6 +58,7 @@ export class Judge {
   private fetch: typeof fetch;
   private key: () => string | undefined;
   private haiku: HaikuLike | null;
+  private thinker: HaikuLike | null;
   private now: () => number;
   private timeoutMs: number;
 
@@ -50,6 +68,7 @@ export class Judge {
     const k = new JevKey(process.env, this.now);
     this.key = deps.key ?? (() => k.get());
     this.haiku = deps.haiku === undefined ? new Haiku(resolveCommand('claude'), childEnv()) : deps.haiku;
+    this.thinker = deps.thinker === undefined ? (deps.haiku === undefined ? new Haiku(resolveCommand('claude'), childEnv()) : deps.haiku) : deps.thinker;
     this.timeoutMs = deps.timeoutMs ?? 3000;
     this.breaker = new Breaker(this.now);
   }
@@ -101,19 +120,41 @@ export class Judge {
   private async fallback(state: string, questions: Questions): Promise<Verdict | undefined> {
     if (!this.haiku?.enabled) return undefined;
     const start = this.now();
-    const raw = await withBilling({ source: 'jeff' }, () => this.haiku!.ask(FALLBACK_SYSTEM, fallbackInput(state, questions), fallbackSchema(questions))).catch(() => null);
-    const answers = raw ? parseFallback(questions, raw) : undefined;
-    return answers ? { by: 'haiku', model: 'claude-haiku', answers, ms: this.now() - start } : undefined;
+    const got = await withBilling({ source: 'jeff' }, () => costed(this.haiku!, FALLBACK_SYSTEM, fallbackInput(state, questions), fallbackSchema(questions))).catch(() => null);
+    const answers = got ? parseFallback(questions, got.value) : undefined;
+    return answers ? { by: 'haiku', model: 'claude-haiku', answers, ms: this.now() - start, ...(got?.cost !== undefined ? { cost: got.cost } : {}) } : undefined;
+  }
+
+  /**
+   * The second look (judgement.ts): `input` (context.ts, already redacted and clipped) read by the judgement
+   * model at its effort. 'unavailable' when there's no runner for it at all (the callers then keep the first
+   * look's call, as before it existed); undefined when it failed, timed out, hit its cap or didn't fit.
+   */
+  async judgement(input: string, refs: Record<string, string>, opts: JudgementOpts): Promise<JudgementVerdict | 'unavailable' | undefined> {
+    if (!this.thinker || this.thinker.available === false) return 'unavailable';
+    if (!this.thinker.enabled) return undefined;
+    const start = this.now();
+    const got = await withBilling({ source: 'jeff' }, () => costed(this.thinker!, JUDGEMENT_SYSTEM, input, judgementSchema(), { model: opts.model, effort: opts.effort })).catch(() => null);
+    const judgement = got ? parseJudgement(got.value, refs) : undefined;
+    return judgement ? { model: got!.model || opts.model, ms: this.now() - start, judgement, ...(got!.cost !== undefined ? { cost: got!.cost } : {}) } : undefined;
   }
 
   /** Where he answers from right now, for the Analysis tab's pill. */
   status(): JeffStatus {
     const key = this.key();
     const haiku = !!this.haiku?.enabled;
-    if (key && !this.breaker.open) return { state: 'jev', detail: 'Jev is live' };
     const why = !key ? 'No Jev key (~/.agent-office-jev-key)' : `${this.breaker.lastError ?? 'Jev is failing'}; trying again ${new Date(this.breaker.until!).toLocaleTimeString()}`;
-    return haiku ? { state: 'haiku', detail: `${why}: on Claude Haiku` } : { state: 'unavailable', detail: `${why}, and no Claude CLI for the fallback` };
+    const judging = !!this.thinker?.enabled;
+    if (key && !this.breaker.open) return { state: 'jev', detail: 'Jev is live', judging };
+    return haiku ? { state: 'haiku', detail: `${why}: on Claude Haiku`, judging } : { state: 'unavailable', detail: `${why}, and no Claude CLI for the fallback`, judging };
   }
+}
+
+/** A runner's answer with its cost when it can price it (a fake in a test may only answer). */
+async function costed(r: HaikuLike, system: string, input: string, schema: object, opts?: CallOpts): Promise<CostedAnswer | null> {
+  if (r.askCosted) return r.askCosted(system, input, schema, opts);
+  const value = await r.ask(system, input, schema, opts);
+  return value == null ? null : { value, model: opts?.model ?? 'haiku' };
 }
 
 const judges = new WeakMap<object, Judge>();

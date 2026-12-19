@@ -91,9 +91,9 @@ office-workers mcp                            serve these as MCP tools on stdio
 |---|---|
 | `--title` | Required, up to 160 characters |
 | `--urgency` | `info`, `important` (default), `urgent`, `critical` |
-| `--trigger` | `plan`, `scope`, `design`, `architecture`, `revisions-exhausted`, `blocked`, `milestone`, `repeated-failure`, `budget-risk`, `security`, `data-loss`, `client-milestone`, `budget-overrun`, `blocked-no-path`, `needs-human` (a hands-on action only a person can do: merge, sign in, paste a key, install, allow, restart), `question` (a question only the Project Manager can answer). The last two are never filed as FYI |
+| `--trigger` | `plan`, `scope`, `design`, `architecture`, `revisions-exhausted`, `blocked`, `milestone`, `repeated-failure`, `budget-risk`, `security`, `data-loss`, `client-milestone`, `budget-overrun`, `blocked-no-path`, `needs-human` (a hands-on action only the Project Manager can take at the project's autonomy level: the Playbook lists them), `question` (a question for the Project Manager; at Autonomous it goes to whoever covers Management first). Neither is filed as plain FYI, except as *team decides* where the level lets the team decide it (see [Autonomy](../teams-and-agents/autonomy.md)) |
 | `--option` | Repeat up to 6 times |
-| `--recommend` | Your recommendation |
+| `--recommend` | Your recommendation. Alone (no `--option`) for what the team decides at your level: filed as *team decides*, with a veto window |
 | `--artifact` | What to look at to answer it: `screenshot:<path>`, `process-map:<path>`, `document:<path>` (from the project root), `walkthrough:<id>` or `journey:<J-nn>`. Shown beside the question in the Developer view; or put `Artifact: <kind>:<ref>` on a line of its own in the details |
 | `--details` | Or the details on stdin |
 

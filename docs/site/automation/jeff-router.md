@@ -1,6 +1,6 @@
 ---
 title: Jeff · Router
-description: Jeff, the office's quick judge - powered by Jev with a Claude Haiku fallback; Off, Shadow and On modes; priority sorting of escalations; his key file; and what data leaves the laptop.
+description: Jeff, the office's quick judge - powered by Jev with a Claude Haiku fallback, and a second look on Sonnet (high effort) with the project's context before he acts; Off, Shadow and On modes; priority sorting of escalations; his key file; and what data leaves the laptop.
 weight: 1
 aliases: [/docs/jeff]
 ---
@@ -11,7 +11,7 @@ aliases: [/docs/jeff]
 
 | Judgement | Question | The office's own rule | When **On**, Jeff… |
 |---|---|---|---|
-| 🙋 **Waiting on you** | An agent just ended its turn. Is it waiting on the Project Manager? | It is *needs input*, or has an open escalation | raises the escalation the agent forgot (important, *blocked*), when he's sure (≥ 0.7), the rule says no and its message really asks you something (see [When he escalates](#when-he-escalates)) |
+| 🙋 **Waiting on you** | An agent just ended its turn. Is it waiting on the Project Manager? | It is *needs input*, or has an open escalation | raises the escalation the agent forgot (important, *blocked*), when he's sure (≥ 0.7), the rule says no, its message really asks you something (see [When he escalates](#when-he-escalates)) and his [second look](#the-second-look-sonnet-with-the-projects-context) is at least 85% sure it's a new ask; at Autonomous a question the team could answer goes to the member covering that team instead |
 | 💬 **The lead's chat** | The same, for whoever covers Management (the Coordinator, or the lead on a Solo or Startup team) | It filed an escalation in that turn | files the ask for it, titled *From the chat: …* (`question`, or `needs-human` for a hands-on action), when its last message really asks you something; the same ask once a day at most, and another open escalation doesn't hold it back |
 | 🏷️ **Issue triage** | A new issue appeared. Which team is it for? | Its `team:` label | labels an unlabelled issue when he's sure (≥ 0.75) |
 | 🧑‍⚖️ **Priority** | An escalation is open. How soon should the Project Manager resolve it? | Urgency, then age | puts the escalation lists in his order, with a chip (see below). Advisory only |
@@ -34,10 +34,35 @@ With **Waiting on you** On, **When to escalate** (⚙️ Settings › ⚖️ Jef
 - **Only a real ask** (the default, `agree`): he says it's waiting *and* the end of its last message (its last three paragraphs) asks you something: a question put to you, a request or approval (*should I…*, *can you…*, *waiting on you*, *until you decide*, *needs your approval*, *for you to merge*), or an `AWAITING-PM:` line. *Waiting on you* counts only as the agent's own wait and not denied (*none of mine is waiting on you* isn't one), and someone else's ask passed on (*I'm still waiting on your decision on Sophie's request*) isn't one either, unless it's a question. A progress report (*Still running: …*, *I also told Keith…*), a condition (*If you meant something else, tell me*) or the future (*Merging it will need your approval when I open its PR*) isn't one. When he says it's waiting but there's no real ask, nothing is raised: the row is logged as a disagreement, marked *held: no real ask* on the Analysis tab.
 - **His say-so** (`model`): his verdict alone is enough, as he worked before. Progress reports get escalated too.
 
-Either way he never raises what the agent already raised: an escalation of its own about the same (the same title, or nearly) that is open, or was answered in the last 6 hours, is *held: raised already*. An ask that names an escalation (`ESC-<id>`), its decision id, or a command Claude Code denied is folded into that escalation and never filed again (see [Escalations](../teams-and-agents/escalations.md#one-that-names-another-escalation-or-the-same-decision)). When the rule already says it's waiting (it's *needs input*, or has an open escalation), there is nothing for him to raise.
+Then, before anything is raised, his [second look](#the-second-look-sonnet-with-the-projects-context) decides. Either way he never raises what the agent already raised: an escalation of its own about the same (the same title, or nearly) that is open, or was answered in the last 6 hours, is *held: raised already*. An ask that names an escalation (`ESC-<id>`), its decision id, or a command Claude Code denied is folded into that escalation and never filed again (see [Escalations](../teams-and-agents/escalations.md#one-that-names-another-escalation-or-the-same-decision)). When the rule already says it's waiting (it's *needs input*, or has an open escalation), there is nothing for him to raise.
 
 > [!NOTE]
 > Agents raising the same thing are merged too: an agent's `office-workers escalate` whose title matches an open escalation on the project (nearly word for word) adds a **+1 from** *name* with its details to that one instead of opening a second, and the agent hears your answer as well. See [Escalations](../teams-and-agents/escalations.md).
+
+## The second look: Sonnet with the project's context
+
+The first look (Jev, or Claude Haiku) is quick and cheap: *is there an ask at all?* When it says yes and he is about to act (the judgement is **On**, the office's rule missed it, the message really asks something, and it isn't the same title as one the agent raised), a second look on the project's **judgement model** reads the ask with what decides it:
+
+- the project's escalations **open now**, and those **answered in the last 6 hours** (title and answer), numbered so he can name one;
+- the project's **autonomy level**, what the team decides itself there (with your veto, see [Autonomy](../teams-and-agents/autonomy.md)), the hands-on actions the team may take, and what stays yours at every level (the client, money, credentials, security, data loss, a sign-off or consent, your own instructions or deadline);
+- the plan deadline as the team wrote it down: the first line naming a deadline (or due date, target date, go-live) in the project's `architecture/build-plan.md`, else in `PROJECT.md` (*none recorded* otherwise);
+- the agent's own last answered card.
+
+He answers four things: is it **new**, the same as one **open** or **answered** (by meaning, not words), or **no ask** at all; could **the team** answer it at this level, and who (you, or the team whose member should); how **urgent** it is; and how **sure** he is. He acts only at **85% or more**:
+
+| Second look | What happens | On the Analysis tab |
+|---|---|---|
+| New ask, yours | raised to you as before; *urgent* when he says so, else *important*; his line (*Jeff's second look (Sonnet): a new ask, high priority, 92% sure: …*) is in its details | acted |
+| New ask the team could answer, at Autonomous | filed as a *team decides* question for the member covering the team he named (Management's own questions go to the Lead named, never back to itself): you see an FYI with a veto window, as for the agents' own (see [Autonomy](../teams-and-agents/autonomy.md#team-decides-you-may-veto)). Below Autonomous, or anything that stays yours, it comes to you | acted, *→ name* |
+| The same as one open or answered in the last 6 hours, naming it | nothing raised | *held: raised already* |
+| The same as one open or answered, naming none on the list | raised to you (a duplicate it can't point to isn't held) | acted |
+| No ask | nothing raised | *held: no real ask* |
+| Under 85% sure | nothing raised | *held: not sure enough* |
+| No answer (the call failed, timed out, or hit the hourly cap) | raised to you on his first look, never routed; its details say the second look was unavailable | acted |
+
+With no Claude CLI at all there is no second look, and the first look's call stands. Shadow never asks it (nothing would be acted on).
+
+**Model and effort.** ⚙️ Settings › ⚖️ Jeff · Router → **Judgement model** (Haiku, **Sonnet**, Opus) and **Effort** (low to max, **high**), or the **Model** picker on his card on the Analysis tab (admins). A project saved before the second look existed gets Sonnet at high effort. Effort doesn't apply to Haiku. Sonnet calls are capped at 20 an hour office-wide (Opus 10), on a runner of their own, so a long think never holds up the quick first looks; on a busy project he needs about 3 an hour.
 
 ## The same ask in other words
 
@@ -64,9 +89,14 @@ It only orders the lists: nothing is answered, raised or hidden for you.
 
 ## Jev and the Haiku fallback
 
-- With a key, Jeff asks Jev (`api.typesafe.ai`), with a 3-second timeout. He shows as **Jeff (Jev)**.
-- Without a key, while Jev is failing (2 failures in a row skip it for 5 minutes), or when Jev doesn't answer, he runs on **Claude Haiku** through the `claude` CLI, up to 40 calls an hour. He shows as **Jeff (on Haiku)**.
+- With a key, Jeff's first look asks Jev (`api.typesafe.ai`), with a 3-second timeout.
+- Without a key, while Jev is failing (2 failures in a row skip it for 5 minutes), or when Jev doesn't answer, the first look runs on **Claude Haiku** through the `claude` CLI, up to 40 calls an hour.
 - If neither answers, the office keeps its own rule.
+- He is named after his judgement model: **Jeff (Sonnet)**, and his pill says **Sonnet · high**; hover it for where the first look answers from. With no Claude CLI for the second look he shows as **Jeff (Jev)**, or **Jeff (on Haiku)** on the fallback.
+
+## What he costs
+
+His card on the Analysis tab says which model gives the first look and the second, and what he cost the project **today** and over **14 days** (both looks; Jev isn't priced), with how many second looks ran today. The Budget tab books the same calls under *Jeff (the Router)*.
 
 ## His key
 
@@ -82,8 +112,8 @@ With a key, an agent's last message and new issues' text go to TypeSafe. Before 
 - tokens and secrets are **redacted** (GitHub tokens, `sk-…` keys, Slack tokens, AWS keys, `Bearer …`, private keys, and the value of `token=`, `password=` and similar);
 - the text is **clipped to 4000 characters** (the end of an agent's last words, the start of an issue).
 
-Without a key, the same text goes to Claude Haiku instead.
+Without a key, the same text goes to Claude Haiku instead. The second look goes to the judgement model through the `claude` CLI: the end of the agent's message (up to 5000 characters) and the titles and answers of the project's open and recently answered escalations, all redacted the same way.
 
 ## Where his verdicts are kept
 
-`<office data>/judge/<project>.jsonl`, one line per verdict: when, which judgement, the subject, Jev or Haiku, the model, how long it took, Jeff's verdict, the rule's, whether they agree, whether he acted, and the first 300 characters of the text. The file is trimmed past 5000 lines.
+`<office data>/judge/<project>.jsonl`, one line per verdict: when, which judgement, the subject, Jev or Haiku, the model, how long it took, Jeff's verdict, the rule's, whether they agree, whether he acted, why he held back, what it cost, the second look (its model, new/open/answered/none, the escalation it named, team or not, who, priority, how sure, what came of it), and the first 300 characters of the text. The file is trimmed past 5000 lines.

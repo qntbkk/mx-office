@@ -15,7 +15,7 @@ import { Roster } from '../src/server/roster/index.js';
 import type { TeamFloor } from '../src/server/roster/types.js';
 import { useAudit } from '../src/server/audit/index.js';
 import { fileReplyAsks, replyAsks } from '../src/server/roster/reply-asks.js';
-import { ASK_THE_PM } from '../src/server/roster/prompts.js';
+import { askThePm } from '../src/server/roster/prompts.js';
 
 const events: AuditInput[] = [];
 useAudit({ append: (e: AuditInput) => (events.push(e), { ...e, id: String(events.length), at: Date.now(), prev: '', hash: '' }) } as never);
@@ -174,5 +174,5 @@ test('reply-asks-fold: an item the agent already escalated, or one naming an ope
 });
 
 test('reply-asks-playbook: the rule tells agents to escalate each item a reply leaves for the PM', () => {
-  assert.match(ASK_THE_PM, /lists things only the Project Manager can do/);
+  for (const l of [1, 2, 3, 4] as const) assert.match(askThePm(l), /lists things only the Project Manager can do/);
 });

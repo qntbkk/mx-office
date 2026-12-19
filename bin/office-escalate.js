@@ -14,8 +14,10 @@ export const ESCALATE_USAGE = `  office-workers escalate --title "…" [--urgenc
   …the details…                                 raise something to the Project Manager (the human);
   EOF                                           details on stdin or --details "…". The answer comes
                                                 back to you as a prompt. --trigger needs-human for
-                                                a hands-on action only a person can do (merge, sign
-                                                in, paste a key, install, allow, restart): never FYI.
+                                                a hands-on action only the Project Manager can take
+                                                at your level (see your Playbook): never FYI. What
+                                                the team decides at your level, give --recommend
+                                                alone: filed as team decides (a veto window).
                                                 A Studio Pro hand-add or "mxcli can't" needs a
                                                 Tried: section in the details (each attempt with
                                                 its exact error), or it comes back to you unraised.
@@ -73,14 +75,14 @@ export const ESCALATE_TOOL = {
     "what your Playbook's review protocol says to escalate at the project's autonomy level: Directive escalates every change to scope, design or plan; Guided design, architecture and scope changes, " +
     'a review failing after 2 revision rounds, anything blocking; Delegated milestone-level issues, repeated failures, budget risk; Autonomous only critical issues (security, data loss, ' +
     'a client-facing milestone, a budget overrun, blocked with no path). It shows on the project console (the Command Center tab) with Reply / Approve / Reject; urgent and critical ones alert the human. ' +
-    "Below the project's threshold it is filed as FYI. FYI is information only; anything with options or that needs an answer is a decision, and the office files it as one. The answer comes back to you as your next prompt: don't wait for it, carry on with whatever it doesn't block. Subagents never escalate: their Lead does. " +
+    "Below the project's threshold it is filed as FYI. FYI is information only; anything with options is the Project Manager's decision, and the office files it as one. At Delegated and Autonomous, what the team decides at that level (your Playbook's review protocol) carries a recommendation alone and is filed as team decides: an FYI with a veto window, after which you are answered with your recommendation. The answer comes back to you as your next prompt: don't wait for it, carry on with whatever it doesn't block. Subagents never escalate: their Lead does. " +
     "Before asking for a Studio Pro hand-add or saying mxcli can't do something, try `mxcli syntax <topic>`, `mxcli widget list -p <app>` / `mxcli widget describe <name> -p <app>`, `mxcli marketplace search \"<what>\"` (a pluggable widget or module that does it), `--engine legacy` for a write the default engine refuses, `mxcli check -p` with the attempt, and the office's workarounds list (.ai-context/office/mendix-workarounds.md and .ai-context/office/mendix-workarounds.local.md). Put a `Tried:` section in the details listing each attempt with its exact error: without one the office hands it back to you unraised.",
   inputSchema: {
     type: 'object',
     properties: {
       title: { type: 'string', description: 'One line: what needs the Project Manager.' },
       urgency: { type: 'string', enum: URGENCIES, description: 'critical: security, data loss, client-facing milestone, budget overrun, blocked with no path. urgent: work stops until answered. important (default): a decision needed today. info: for their information.' },
-      trigger: { type: 'string', enum: TRIGGERS, description: 'What the review turned up; the office judges it against the project\'s autonomy level. needs-human: a hands-on action only a person can do (merge a PR, sign in, paste a key, install a tool, allow something, restart a preview), never filed as FYI.' },
+      trigger: { type: 'string', enum: TRIGGERS, description: 'What the review turned up; the office judges it against the project\'s autonomy level. needs-human: a hands-on action only the Project Manager can take at your level (your Playbook lists them; one the team takes itself you do, then post as FYI). question: one for the Project Manager (at Autonomous it goes to whoever covers Management first).' },
       details: { type: 'string', description: "What happened, what you checked, what it affects. For a Studio Pro hand-add or \"mxcli can't\": a `Tried:` line, then one `- ` line per attempt with its exact error." },
       options: { type: 'array', items: { type: 'string' }, description: 'The choices the Project Manager has, each a short line.' },
       recommendation: { type: 'string', description: 'Which option you recommend, and why, in a line.' },

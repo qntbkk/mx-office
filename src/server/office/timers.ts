@@ -29,6 +29,8 @@ import { startAgentProcs } from '../agent-procs/index.js';
 import { startTeamServer } from '../team-server/index.js';
 import { startCardSweep } from '../card-sweep/index.js';
 import { startMergeCheck } from '../merge-check/index.js';
+import { startHandsOnAudit } from '../hands-on/index.js';
+import { startAutoDecide } from '../auto-decide/index.js';
 import { startExpertProof } from '../expert/index.js';
 
 /** The office's own clocks: terminals re-sent to viewers who fell behind, the heartbeat, Studio mode's look at the Mendix floors, Teams notifications and keep-awake. Returns what stops them. */
@@ -114,6 +116,10 @@ export function startTimers(ctx: Ctx): () => void {
   const stopCardSweep = startCardSweep(ctx);
   // An agent's merge ask or review request: the office runs mx check at that exact commit itself (merge-check/).
   const stopMergeCheck = startMergeCheck(ctx);
+  // A hands-on action the team took itself and posted as FYI, audited against the hands-on table (hands-on/).
+  const stopHandsOnAudit = startHandsOnAudit(ctx);
+  // Team decides: an escalation the level lets the team decide goes ahead with its recommendation when its veto window ends (auto-decide/).
+  const stopAutoDecide = startAutoDecide(ctx);
   // Expert projects: the session branch taken, auto-commits and background pushes (expert/).
   const stopExpert = startExpertProof(ctx);
 
@@ -146,6 +152,8 @@ export function startTimers(ctx: Ctx): () => void {
     stopTeamServer();
     stopCardSweep();
     stopMergeCheck();
+    stopHandsOnAudit();
+    stopAutoDecide();
     stopExpert();
     clearInterval(heartbeat);
     clearInterval(resync);

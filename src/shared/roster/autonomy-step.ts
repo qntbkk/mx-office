@@ -41,7 +41,7 @@ export const PLAIN_KIND: Record<DecisionKind, string> = {
   milestone: 'Closing internal milestones',
   'client-milestone': 'Client-facing milestones',
   budget: 'Spending past the budget',
-  'human-action': 'Hands-on actions only a person can do (sign-ins, keys, installs)',
+  'human-action': 'Hands-on actions only a person can do (sign-ins, keys, admin rights)',
 };
 
 /** Two kinds that read better as one line when they fall on the same side. */

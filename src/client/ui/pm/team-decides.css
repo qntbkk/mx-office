@@ -1,0 +1,57 @@
+/* A team-decides card and strip (./team-decides.ts): the countdown line and the Veto / change button. */
+.td-tag {
+  display: inline-block;
+  margin: 0 6px 0 4px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: color-mix(in srgb, var(--accent, #00a6a6) 18%, transparent);
+  color: inherit;
+}
+
+.td-left {
+  margin: 6px 0;
+  font-size: 13px;
+}
+
+.td-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin: 8px 0;
+  padding: 6px 10px;
+  border-left: 3px solid var(--accent, #00a6a6);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--accent, #00a6a6) 8%, transparent);
+}
+
+.td-strip .td-left {
+  flex: 1 1 200px;
+  margin: 0;
+}
+
+.td-strip.vetoed {
+  border-left-color: var(--warn, #c77d00);
+}
+
+.td-modal {
+  width: min(520px, calc(100vw - 32px));
+}
+
+.td-modal .td-text {
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 6px;
+  font: inherit;
+}
+
+.td-small {
+  font-size: 12px;
+  opacity: 0.8;
+}
+
+.td-msg:empty {
+  display: none;
+}

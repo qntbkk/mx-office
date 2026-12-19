@@ -12,7 +12,7 @@ import { DEFAULT_AUTONOMY, isAutonomyLevel, type AutonomyLevel } from '../../sha
 import { cleanName, isRoleId, pickNames, ROLES, type RoleId } from '../../shared/roster/roles.js';
 import { cleanSchedule, DEFAULT_SCHEDULE } from '../../shared/roster/schedule.js';
 import type { Escalation } from '../../shared/roster/escalation.js';
-import { DEFAULT_JEFF, isJeffMode, isJeffPriorityMode, isJeffWaitingPolicy } from '../../shared/judge.js';
+import { cleanJeff, DEFAULT_JEFF } from '../../shared/judge.js';
 import { DEFAULT_BY_STAGE, type Proposal, type RosterSettings, type Standup } from '../../shared/roster/types.js';
 import { cleanOverrides, type SkillOverrides } from '../../shared/roster/skills.js';
 import { reviveLiveRuns, reviveSubagents, SUBAGENT_ACTIONS_KEPT } from './subagent-store.js';
@@ -129,17 +129,8 @@ export function cleanSettings(v: unknown, base: RosterSettings = defaultSettings
     reviewNudge: typeof s.reviewNudge === 'boolean' ? s.reviewNudge : (base.reviewNudge ?? true),
     // A roster saved before the back-to-work nudge existed has it on, like a fresh one.
     backToWork: typeof s.backToWork === 'boolean' ? s.backToWork : (base.backToWork ?? true),
-    // A roster saved before Jeff has him in shadow mode on both.
-    jeff: {
-      waiting: isJeffMode(s.jeff?.waiting) ? s.jeff.waiting : (base.jeff?.waiting ?? DEFAULT_JEFF.waiting),
-      triage: isJeffMode(s.jeff?.triage) ? s.jeff.triage : (base.jeff?.triage ?? DEFAULT_JEFF.triage),
-      // His priority sort only orders lists: on unless it was turned off.
-      priority: isJeffPriorityMode(s.jeff?.priority) ? s.jeff.priority : (base.jeff?.priority ?? DEFAULT_JEFF.priority),
-      // A roster saved before the policy existed gets the careful one: a real ask, not his say-so alone.
-      waitingPolicy: isJeffWaitingPolicy(s.jeff?.waitingPolicy) ? s.jeff.waitingPolicy : (base.jeff?.waitingPolicy ?? DEFAULT_JEFF.waitingPolicy),
-      // A roster saved before it existed acts on the lead's chat asks, like a fresh one.
-      waitingLead: isJeffMode(s.jeff?.waitingLead) ? s.jeff.waitingLead : (base.jeff?.waitingLead ?? DEFAULT_JEFF.waitingLead),
-    },
+    // Jeff's modes, policy and second-look model, each its own default when missing (shared/judge.ts).
+    jeff: cleanJeff(s.jeff, base.jeff),
     // A roster saved before early drafts existed has them on, like a fresh one.
     earlyDrafts: typeof s.earlyDrafts === 'boolean' ? s.earlyDrafts : (base.earlyDrafts ?? true),
     ...(subagentLimit(s.maxSubagents, base.maxSubagents) !== undefined ? { maxSubagents: subagentLimit(s.maxSubagents, base.maxSubagents) } : {}),

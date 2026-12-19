@@ -4,7 +4,10 @@
 // one (REVIEW_POLICY) when a Lead escalates the outcome of reviewing a subagent's work, so the
 // Playbooks, the prompts, the standup, the approvals queue and the escalation channel can't disagree.
 // The Project Manager always has the final say: a level only decides what is *asked*, never what
-// they may veto. Pure: the browser imports it too.
+// they may veto. Which hands-on actions (merge, install, sign in…) the team takes itself at each level is
+// the hands-on table (./hands-on.ts), which the brief renders. Pure: the browser imports it too.
+
+import { handsOnBrief } from './hands-on.js';
 
 export type AutonomyLevel = 1 | 2 | 3 | 4;
 export const DEFAULT_AUTONOMY: AutonomyLevel = 2;
@@ -15,7 +18,7 @@ export const HUMAN = 'the Project Manager';
 export const HUMAN_FULL = 'the Project Manager (the human who owns the project)';
 
 /** What a Lead might want to do that could need the Project Manager. */
-/** `human-action`: a hands-on action only a person can do (merge, sign in, paste a key, install, allow, restart): it waits for the Project Manager at every level. */
+/** `human-action`: a hands-on action only a person can do at the floor's level (the hands-on table, ./hands-on.ts): it waits for the Project Manager at every level. */
 export type DecisionKind = 'task' | 'scope' | 'design' | 'architecture' | 'peer-review' | 'merge' | 'milestone' | 'client-milestone' | 'budget' | 'human-action';
 export const DECISION_KINDS: readonly DecisionKind[] = ['task', 'scope', 'design', 'architecture', 'peer-review', 'merge', 'milestone', 'client-milestone', 'budget', 'human-action'];
 export const isDecisionKind = (v: unknown): v is DecisionKind => typeof v === 'string' && (DECISION_KINDS as readonly string[]).includes(v);
@@ -79,6 +82,7 @@ export function autonomyBrief(level: AutonomyLevel): string {
     `Autonomy level ${level} (${a.name}): ${a.summary}`,
     `Needs the Project Manager's approval: ${a.approves.map((k) => DECISION_LABEL[k]).join('; ')}.`,
     may.length ? `You may decide without asking: ${may.join('; ')}.` : 'You may decide nothing on your own: propose everything.',
+    handsOnBrief(level),
     `Anything that needs ${HUMAN_FULL} goes under "### Proposals" in your team journal (it reaches them at the next standup, summarised by the Project Coordinator); never act on it before it is approved. What can't wait for the standup is an escalation (see the review protocol in your Playbook). The Project Manager always has the final say.`,
   ].join('\n');
 }
@@ -124,11 +128,11 @@ export const TRIGGER_LABEL: Record<EscalationTrigger, string> = {
   'budget-overrun': 'a budget overrun',
   'blocked-no-path': 'blocked with no path forward',
   'needs-human': 'a hands-on action only a person can do',
-  question: 'a question only the Project Manager can answer',
+  question: 'a question for the Project Manager',
 };
 
 /**
- * Never FYI at any level: a hands-on action (merge, sign in, paste a key, install, allow, restart) is
+ * Never FYI at any level: a hands-on action still a person's at the level (the hands-on table) is
  * something only a person can do, and a question put to the Project Manager only they can answer, so
  * filing either quietly means nobody does it (an ask the office files from an agent's chat is one of these).
  */
@@ -155,8 +159,27 @@ export const REVIEW_POLICY: Record<AutonomyLevel, ReviewPolicy> = {
   1: { level: 1, escalate: ['plan', 'scope', 'design', 'architecture', 'revisions-exhausted', 'blocked', 'milestone', 'repeated-failure', 'budget-risk', ...CRITICAL_TRIGGERS, ...HUMAN_TRIGGERS], askBeforeNextStep: true, maxRevisions: 2, minUrgency: 'info', rule: 'Escalate every review outcome that changes scope, design or plan, and ask before dispatching the next step.' },
   2: { level: 2, escalate: ['scope', 'design', 'architecture', 'revisions-exhausted', 'blocked', ...CRITICAL_TRIGGERS, ...HUMAN_TRIGGERS], askBeforeNextStep: false, maxRevisions: 2, minUrgency: 'important', rule: 'Escalate design, architecture and scope changes, a review still failing after 2 revision rounds, and anything blocking.' },
   3: { level: 3, escalate: ['milestone', 'repeated-failure', 'budget-risk', ...CRITICAL_TRIGGERS, ...HUMAN_TRIGGERS], askBeforeNextStep: false, maxRevisions: 3, minUrgency: 'urgent', rule: 'Escalate only milestone-level issues, repeated failures and budget risk.' },
-  4: { level: 4, escalate: [...CRITICAL_TRIGGERS, ...HUMAN_TRIGGERS], askBeforeNextStep: false, maxRevisions: 3, minUrgency: 'critical', rule: 'Escalate only critical issues: security, data loss, a client-facing milestone, a budget overrun, or blocked with no path.' },
+  // budget-risk stays the Project Manager's at Autonomous too: money is theirs at every level (it was filed as FYI here before).
+  4: { level: 4, escalate: ['budget-risk', ...CRITICAL_TRIGGERS, ...HUMAN_TRIGGERS], askBeforeNextStep: false, maxRevisions: 3, minUrgency: 'critical', rule: 'Escalate only critical issues: security, data loss, a client-facing milestone, a budget risk or overrun, or blocked with no path.' },
 };
+
+/**
+ * What the team decides itself at each level when an agent escalates it anyway with a recommendation
+ * (server/auto-decide/, the rule with its exclusions in shared/auto-decide.ts): filed as **team decides**,
+ * an FYI with a veto window, and answered with the recommendation when the window ends unless the Project
+ * Manager vetoes. `none` is an escalation without a trigger; `needs-human` counts only for a hands-on action
+ * the team may take at the level (./hands-on.ts). Never a critical trigger or money, at any level.
+ */
+export type TeamDecidesTrigger = EscalationTrigger | 'none';
+export const TEAM_DECIDES: Record<AutonomyLevel, readonly TeamDecidesTrigger[]> = {
+  1: [],
+  2: [],
+  3: ['plan', 'design', 'architecture', 'revisions-exhausted', 'needs-human'],
+  4: ['plan', 'scope', 'design', 'architecture', 'revisions-exhausted', 'blocked', 'milestone', 'repeated-failure', 'needs-human', 'question', 'none'],
+};
+
+/** Whether the table lets the team decide an escalation with `trigger` at `level` (shared/auto-decide.ts adds the exclusions). */
+export const teamDecidesTrigger = (level: AutonomyLevel, trigger: EscalationTrigger | undefined): boolean => TEAM_DECIDES[level].includes(trigger ?? 'none');
 
 /** Whether a review that turned up `trigger` goes to the Project Manager at `level`. */
 export function shouldEscalate(level: AutonomyLevel, trigger: EscalationTrigger): boolean {
@@ -200,7 +223,23 @@ export function reviewBrief(level: AutonomyLevel, journal: string): string {
     '',
     reviewTable(level),
     '',
-    '`office-workers escalate --urgency <info|important|urgent|critical> --trigger <kind> --title "…" --option "A" --option "B" --recommend "A" <<\'EOF\'` … details … `EOF`',
-    `Urgency: \`critical\` for security, data loss, a client-facing milestone, a budget overrun or blocked with no path; \`urgent\` when work stops until they answer; \`important\` for a decision needed today; \`info\` to keep them informed. Triggers: ${ESCALATION_TRIGGERS.join(', ')}. Below this level's threshold the office files it as FYI instead of alerting ${HUMAN}; \`needs-human\` (a hands-on action only a person can do) always alerts them.`,
+    '`office-workers escalate --urgency <info|important|urgent|critical> --trigger <kind> --title "…" [--option "A" --option "B" --recommend "A"] <<\'EOF\'` … details … `EOF`',
+    `Urgency: \`critical\` for security, data loss, a client-facing milestone, a budget overrun or blocked with no path; \`urgent\` when work stops until they answer; \`important\` for a decision needed today; \`info\` to keep them informed. Triggers: ${ESCALATION_TRIGGERS.join(', ')}. Below this level's threshold the office files it as FYI instead of alerting ${HUMAN}; \`needs-human\` (a hands-on action only ${HUMAN} can take at this level) always alerts them.`,
+    optionsLine(level),
+    ...(TEAM_DECIDES[level].length ? [teamDecidesLine(level)] : []),
   ].join('\n');
+}
+
+/** The Playbook's one rule on what an escalation carries at `level`: options for the Project Manager's decisions, a recommendation alone for the team's. */
+export function optionsLine(level: AutonomyLevel): string {
+  const owns = `a decision ${HUMAN} owns at this level (what this level escalates, the table above, or a hands-on action only they can take)`;
+  if (!TEAM_DECIDES[level].length) return `Give \`--option\` and \`--recommend\` only for ${owns}. Anything else is yours to decide, or an FYI with no options (an FYI with options is filed as a decision).`;
+  return `Give \`--option\` and \`--recommend\` only for ${owns}. For one the team decides at this level (below), give \`--recommend\` alone: it is filed as *team decides*, not as their decision. Anything else is yours to decide, or an FYI with no options.`;
+}
+
+/** The Playbook's line on team decides at `level` (one whose TEAM_DECIDES list isn't empty). */
+function teamDecidesLine(level: AutonomyLevel): string {
+  // A question isn't answered with the recommendation: it goes to the team first (the last sentence).
+  const what = TEAM_DECIDES[level].filter((t) => t !== 'question').map((t) => (t === 'none' ? 'one with no trigger' : t === 'needs-human' ? 'a hands-on action the team may take' : `\`${t}\``)).join(', ');
+  return `**Team decides** at this level: ${what}. To get a second look at one of these, escalate it with \`--recommend\` (no \`--option\` needed): the office files it as *team decides*, ${HUMAN} sees it as an FYI with a veto window (30 minutes unless the project set another), and when the window ends without a veto the office answers you with your recommendation. If they veto, you get their answer, or an instruction to undo or change what you did. Never for the client, money, credentials, security, data loss, ${HUMAN}'s own instructions, a hands-on action only they can take, or a merge (that goes through the office's merge path).${level >= 4 ? ` A \`question\` goes to whoever covers Management (or the Lead it is about) first, with or without your recommendation, unless you cover Management yourself (then it is ${HUMAN}'s): it is closed once they answer you, naming its ESC id, and comes back to ${HUMAN} if they don't.` : ''}`;
 }

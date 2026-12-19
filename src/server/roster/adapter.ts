@@ -172,6 +172,7 @@ export function rosterOf(ctx: Ctx): Roster {
       analysis: (id) => analysisLines(ctx, id),
       now: () => Date.now(),
       judge: (text, questions, opts) => judgeOf(ctx).ask(text, questions, opts),
+      judgement: (input, refs, opts) => judgeOf(ctx).judgement(input, refs, opts),
       pipelineStage,
       studioOpen: (id) => !!studioStateOf(id)?.open,
       // Its tests, journeys or instance running in the office's background: no nudge meanwhile (release 83).

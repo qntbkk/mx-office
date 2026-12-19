@@ -41,7 +41,18 @@ export function escalateNote(e: Escalation, joined: boolean, me: string): string
     return joined ? `Already open as a permission card (${e.id}): ${what} (asked ${e.permission.count} times). ${how} Don't raise it again.` : `Raised as a permission card: ${what}. ${how}`;
   }
   if (joined) return `Already open: ${e.by === me ? 'you' : e.by} raised the same (${e.id}, "${e.title}"). Your +1 and details are added to it, and the Project Manager's answer comes back to you as a prompt too; don't raise it again.`;
+  const team = teamNote(e);
+  if (team) return team;
   if (e.fyi) return `Filed as FYI: below this project's escalation threshold at autonomy level ${e.level}. The Project Manager sees it on the project console without an alert; carry on.`;
   const corrected = e.fyiCorrected ? `Filed as a decision, not FYI: ${e.fyiCorrected}. FYI is for information only. ` : '';
   return `${corrected}Raised to the Project Manager on the project console${e.urgency === 'urgent' || e.urgency === 'critical' ? ' with an alert' : ''}. Their answer comes back to you as a prompt; carry on with whatever it doesn't block.`;
+}
+
+/** What the agent is told about one the team decides (shared/auto-decide.ts); undefined for any other. */
+function teamNote(e: Escalation): string | undefined {
+  const t = e.teamDecides;
+  if (!t || t.state !== 'pending') return undefined;
+  if (t.mode === 'route') return `Sent to ${t.to?.name ?? 'whoever covers Management'} first: at autonomy level ${e.level} the team answers a question that doesn't involve the client, money or credentials. They answer you; the Project Manager sees it as FYI and can take it over, and gets it as a decision if they haven't answered you when its window ends. Carry on with what it doesn't block.`;
+  const when = t.minutes === 0 ? 'at once (the Project Manager is away)' : `when its veto window ends${t.minutes ? ` in ${t.minutes} min` : ''}`;
+  return `Filed as "team decides" at autonomy level ${e.level}: the Project Manager sees it as FYI and may veto it. Unless they do, the office answers you ${when} with your recommendation ("${e.recommendation ?? ''}"); act on it then, not before. If they veto, you get their answer instead, or an instruction to undo or change it. Carry on with what it doesn't block.`;
 }

@@ -1,7 +1,10 @@
 // Jeff, the office's quick judge (server/judge/): typed questions about a piece of text, answered by
-// Jev (TypeSafe AI's "System One" model) or, when Jev is unavailable, by Claude Haiku. What the
-// server logs of each judgement, and what GET /api/judge sends the Analysis tab. Pure: the browser
-// imports it too.
+// Jev (TypeSafe AI's "System One" model) or, when Jev is unavailable, by Claude Haiku. Before he acts on
+// "it's waiting on you", a second look on the judgement model (Sonnet at high effort unless the project
+// chose another) reads it with the floor's context (server/judge/judgement.ts). What the server logs of
+// each judgement, and what GET /api/judge sends the Analysis tab. Pure: the browser imports it too.
+
+import { isAgentEffort, type AgentEffort } from './providers.js';
 
 /** Off: never asked. Shadow: asked and logged next to the office's own rule, never acted on. On: acts. */
 export type JeffMode = 'off' | 'shadow' | 'on';
@@ -23,7 +26,20 @@ export interface JeffSettings {
    * Missing (a roster saved before it): On.
    */
   waitingLead?: JeffMode;
+  /**
+   * The judgement model: the second look, with the floor's context, before he raises or routes an ask the
+   * cheap first look (Jev, or Haiku) found. Sonnet unless the project chose another; a roster saved before
+   * it existed gets Sonnet too.
+   */
+  model: JeffModel;
+  /** How hard the judgement model thinks (Claude Code's `--effort`): high unless the project chose another. Not for Haiku. */
+  effort: AgentEffort;
 }
+/** The models his second look may run on (the `claude` CLI's aliases). */
+export type JeffModel = 'haiku' | 'sonnet' | 'opus';
+export const JEFF_MODELS: readonly JeffModel[] = ['haiku', 'sonnet', 'opus'];
+export const isJeffModel = (v: unknown): v is JeffModel => v === 'haiku' || v === 'sonnet' || v === 'opus';
+export const JEFF_MODEL_NAME: Record<JeffModel, string> = { haiku: 'Haiku', sonnet: 'Sonnet', opus: 'Opus' };
 /** Jeff's priority sort is on or off: it only orders lists, so there's nothing to watch first. */
 export type JeffPriorityMode = 'off' | 'on';
 export const isJeffPriorityMode = (v: unknown): v is JeffPriorityMode => v === 'off' || v === 'on';
@@ -35,7 +51,26 @@ export const isJeffPriorityMode = (v: unknown): v is JeffPriorityMode => v === '
 export type JeffWaitingPolicy = 'agree' | 'model';
 export const JEFF_WAITING_POLICIES: readonly JeffWaitingPolicy[] = ['agree', 'model'];
 export const isJeffWaitingPolicy = (v: unknown): v is JeffWaitingPolicy => v === 'agree' || v === 'model';
-export const DEFAULT_JEFF: JeffSettings = { waiting: 'shadow', triage: 'shadow', priority: 'on', waitingPolicy: 'agree', waitingLead: 'on' };
+export const DEFAULT_JEFF: JeffSettings = { waiting: 'shadow', triage: 'shadow', priority: 'on', waitingPolicy: 'agree', waitingLead: 'on', model: 'sonnet', effort: 'high' };
+
+/** Jeff's settings from what was saved or sent: a missing or bad field is what it was (`base`), else the default. */
+export function cleanJeff(v: unknown, base?: Partial<JeffSettings>): JeffSettings {
+  const j = (v && typeof v === 'object' ? v : {}) as Partial<Record<keyof JeffSettings, unknown>>;
+  return {
+    // A roster saved before Jeff has him in shadow mode on both.
+    waiting: isJeffMode(j.waiting) ? j.waiting : (base?.waiting ?? DEFAULT_JEFF.waiting),
+    triage: isJeffMode(j.triage) ? j.triage : (base?.triage ?? DEFAULT_JEFF.triage),
+    // His priority sort only orders lists: on unless it was turned off.
+    priority: isJeffPriorityMode(j.priority) ? j.priority : (base?.priority ?? DEFAULT_JEFF.priority),
+    // A roster saved before the policy existed gets the careful one: a real ask, not his say-so alone.
+    waitingPolicy: isJeffWaitingPolicy(j.waitingPolicy) ? j.waitingPolicy : (base?.waitingPolicy ?? DEFAULT_JEFF.waitingPolicy),
+    // A roster saved before it existed acts on the lead's chat asks, like a fresh one.
+    waitingLead: isJeffMode(j.waitingLead) ? j.waitingLead : (base?.waitingLead ?? DEFAULT_JEFF.waitingLead),
+    // A roster saved before the second look existed gets Sonnet at high effort, like a fresh one.
+    model: isJeffModel(j.model) ? j.model : isJeffModel(base?.model) ? base.model : DEFAULT_JEFF.model,
+    effort: isAgentEffort(j.effort) ? j.effort : isAgentEffort(base?.effort) ? base.effort : DEFAULT_JEFF.effort,
+  };
+}
 
 export type JudgeKind = 'waiting' | 'triage' | 'priority';
 export const JUDGE_KINDS: readonly JudgeKind[] = ['waiting', 'triage', 'priority'];
@@ -62,11 +97,36 @@ export interface JudgeRow {
   acted: boolean;
   /**
    * He said it's waiting and the rule didn't, but he held back: no real ask at the end of its message
-   * ('no-ask', under the 'agree' policy), or the worker had already raised the same ('duplicate').
+   * ('no-ask', under the 'agree' policy, or the second look found none), the same ask is open or was answered
+   * ('duplicate'), or the second look wasn't sure enough to act ('unsure').
    */
-  held?: 'no-ask' | 'duplicate';
+  held?: 'no-ask' | 'duplicate' | 'unsure';
   /** The judged text, clipped. */
   text?: string;
+  /** What the judgement cost in dollars (both looks), when the office could price it (Jev isn't). */
+  cost?: number;
+  /** The second look on the judgement model, when he was about to act on the first. */
+  second?: SecondLookRow;
+}
+
+/** The second look, as logged: what the judgement model said and how sure it was. */
+export interface SecondLookRow {
+  model: string;
+  /** new | open | answered | none: a new ask, one already open or answered, or no ask at all. */
+  ask: string;
+  /** The escalation it named as the same ask (its id). */
+  same?: string;
+  /** Whether the team could answer it at the floor's level, and who should. */
+  team: boolean;
+  answerer: string;
+  priority: string;
+  confidence: number;
+  ms: number;
+  /** What came of it: raised to the Project Manager, routed to a member of the team, or held. */
+  call: 'raise' | 'route' | 'hold';
+  /** The member a routed ask went to. */
+  to?: string;
+  why?: string;
 }
 
 /** Sent to the floor as a judgement is made, so Jeff's room in the 2D view can react. */
@@ -102,10 +162,23 @@ export interface JudgeKindSummary {
   days: JudgeDay[];
 }
 
-/** Where Jeff answers from right now: Jev, the Haiku fallback, or nowhere. */
+/** Where Jeff answers from right now: Jev, the Haiku fallback, or nowhere; and his second look's model. */
 export interface JeffStatus {
+  /** The first look (is there an ask at all?): Jev, Claude Haiku, or neither. */
   state: 'jev' | 'haiku' | 'unavailable';
   detail: string;
+  /** Whether the second look can run (the `claude` CLI is there and not paused). */
+  judging?: boolean;
+  /** The floor's judgement model and effort (its settings), for the pill and his name. */
+  model?: JeffModel;
+  effort?: AgentEffort;
+}
+
+/** What he cost a floor: today and over the last 14 days, in dollars; and how many second looks today. */
+export interface JeffCost {
+  today: number;
+  days14: number;
+  secondToday: number;
 }
 
 export interface JudgeSummary {
@@ -114,6 +187,9 @@ export interface JudgeSummary {
   kinds: JudgeKindSummary[];
   /** The latest 50, disagreements first, newest first within each. */
   rows: JudgeRow[];
+  cost: JeffCost;
+  /** Whether the viewer may change his settings (an admin), for the Router card's model picker. */
+  admin?: boolean;
 }
 
 const DAY_MS = 86_400_000;
@@ -146,5 +222,13 @@ export function summarize(floor: string, rows: readonly JudgeRow[], modes: JeffS
   });
   const latest = rows.slice(-50).reverse();
   const shown = [...latest.filter((r) => r.agree === false), ...latest.filter((r) => r.agree !== false)];
-  return { floor, status, kinds, rows: shown };
+  const today = dayOf(now);
+  const cost: JeffCost = { today: 0, days14: 0, secondToday: 0 };
+  for (const r of rows) {
+    if (now - r.at >= 14 * DAY_MS) continue;
+    const c = typeof r.cost === 'number' && Number.isFinite(r.cost) ? r.cost : 0;
+    cost.days14 += c;
+    if (dayOf(r.at) === today) ((cost.today += c), r.second && cost.secondToday++);
+  }
+  return { floor, status: { ...status, model: modes.model ?? DEFAULT_JEFF.model, effort: modes.effort ?? DEFAULT_JEFF.effort }, kinds, rows: shown, cost };
 }

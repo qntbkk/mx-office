@@ -10,6 +10,7 @@ import { ROLE_BY_ID, type RoleId } from '../../shared/roster/roles.js';
 import type { Proposal, Standup, StandupReportView } from '../../shared/roster/types.js';
 import { lastSlot, type StandupSchedule } from '../../shared/roster/schedule.js';
 import { proposalKey } from '../../shared/decisions/duplicates.js';
+import { handsOnKind } from '../../shared/roster/hands-on.js';
 
 /** A standup's id: its date, or date-2, date-3… for another one the same day. */
 export function standupId(date: string, taken: Iterable<string>): string {
@@ -50,12 +51,14 @@ export function proposalAt(p: Pick<Proposal, 'at' | 'standup'>, d: { standups: r
 
 /**
  * Turns a Lead's proposals into cards. What needs the Project Manager at `level` waits as pending; the rest the
- * team may decide itself, so it's marked auto (and becomes an issue straight away).
+ * team may decide itself, so it's marked auto (and becomes an issue straight away). A `human-action` the
+ * hands-on table lets the team take itself at `level` (a merge after review at Autonomous) is the team's: its own kind.
  */
 export function toProposals(parsed: ParsedProposal[], standup: string, role: RoleId, by: string, level: AutonomyLevel, at?: number, existing: readonly Proposal[] = []): Proposal[] {
   const team = ROLE_BY_ID.get(role)!.team;
   const out: Proposal[] = [];
-  for (const p of parsed) {
+  for (const raw of parsed) {
+    const p = raw.kind === 'human-action' ? { ...raw, kind: handsOnKind(`${raw.title} ${raw.detail}`, level) ?? raw.kind } : raw;
     const status = needsApproval(level, p.kind) ? 'pending' : 'auto';
     // One of this role's already waiting on the Project Manager with the same kind and words isn't asked twice (shared/decisions/duplicates.ts).
     if (status === 'pending' && [...existing, ...out].some((x) => x.status === 'pending' && proposalKey(x) === proposalKey({ ...p, role }))) continue;

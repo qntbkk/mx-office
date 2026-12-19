@@ -13,15 +13,56 @@ The **autonomy level** decides how often the agents on a project need you. A new
 | **1 Directive** | every outcome that changes plan, scope, design or architecture, revisions used up, anything blocked, milestones, repeated failures, budget risk; and they ask before every next step | every kind of decision | 2 | info |
 | **2 Guided** *(default)* | scope, design or architecture changes; work failing review twice; anything blocking | everything except routine tasks | 2 | important |
 | **3 Delegated** | milestones, repeated failures, budget risk | merges, milestones, client milestones, budget | 3 | urgent |
-| **4 Autonomous** | only critical things | client milestones, budget | 3 | critical |
+| **4 Autonomous** | only critical things, and budget risk | client milestones, budget | 3 | critical |
 
 ## Always escalated
 
 Whatever the level, these always reach you: **security**, **data loss**, **client milestone**, **budget overrun**, and **blocked with no way forward**. And whatever the level, **you have the final say**.
 
+## Hands-on actions: yours, or the team's
+
+One table in the office (`src/shared/roster/hands-on.ts`) says who takes each hands-on action at each level; every Playbook, the prime and standup prompts, the standup's proposal kinds and Jeff's chat filings are written from it, so they can't disagree.
+
+| Hands-on action | Who takes it |
+|---|---|
+| Sign in, or provide a key, token, password or other secret (also into a config file) | you, at every level |
+| Contact the client (or its stakeholders, business owner or sponsor) | you, at every level |
+| Spend money: raise the budget or the cost cap, buy a licence, a subscription or credits | you, at every level |
+| Anything machine-wide or needing admin rights (a system-wide or all-users install, winget or choco, Studio Pro, Docker, the registry, the firewall) | you, at every level |
+| Allow something at the terminal, or grant access or rights | you, at every level |
+| Restart the office itself, Studio Pro, the machine, or anything shared, cloud or production | you, at every level |
+| Delete or overwrite data (records, a table, a database, a backup, a force-push over history) | you, at every level |
+| Merge a pull request, only after a recorded Lead review, through the office's merge path (never `gh pr merge` directly; with no merge path, it is escalated to you) | the team at **4 Autonomous**; you below |
+| Install a tool the project needs, into the user profile only | the team at **4 Autonomous**; you below |
+| Create a user-scope config file or a user PATH entry (never one holding a secret) | the team at **4 Autonomous**; you below |
+| Restart its own processes or preview (its local preview or dev server; never a shared, cloud or production one) | the team from **3 Delegated**; you below |
+
+What is still yours at the project's level an agent raises with `--trigger needs-human` (a standup proposal for it is the **human-action** kind, which waits for you). What the team takes itself it doesn't ask for: it does it, then posts it as an FYI (`office-workers escalate --urgency info --title "Done: …"`, with no trigger and no options), and the office records each such FYI in the [Audit log](../using-the-office/audit-log.md) as `hands-on.team-action`, with the action and whether the level allowed it (a warning when it didn't). A standup proposal for a merge at level 4 is the team's (`merge`, decided by the team) instead of waiting for you.
+
 ## FYI escalations
 
-An escalation that your level wouldn't stop for becomes an **FYI**. It is kept and shown on the Command Center with **✓ Noted**, but makes no toast or desktop alert. Critical ones are never FYI.
+An escalation that your level wouldn't stop for becomes an **FYI**. It is kept and shown on the Command Center with **✓ Noted**, but makes no toast or desktop alert. Critical ones are never FYI. The Playbooks tell agents to give answer options and a recommendation only for a decision that is yours at the project's level: an FYI carries none (one with options is filed as a decision), unless the team decides it (below).
+
+## Team decides, you may veto
+
+At **3 Delegated** and **4 Autonomous**, some escalations are the team's to decide even when an agent raises them with options. When an agent escalates one of these **with a recommendation**, the office files it as **team decides** instead of a decision for you:
+
+| Level | The team decides |
+|---|---|
+| 1 Directive, 2 Guided | nothing: every escalation with options is your decision |
+| 3 Delegated | a change to the plan, a design or architecture change, work still failing review, a hands-on action the team may take at the level |
+| 4 Autonomous | the same, plus a scope change, anything blocking (with a recommendation), a go-ahead to resume, a milestone-level issue, repeated failures, and an escalation with no trigger; a question goes to whoever covers Management first (below) |
+
+Never for a critical trigger (security, data loss, a client milestone, a budget overrun, blocked with no path), a budget risk, a merge (the office's merge path checks the review, a timer never does), or anything whose title, recommendation or recommended option involves the client, money, credentials (also a secret named the way env vars name it, such as `GITHUB_TOKEN`), data loss (a delete, drop, reset or overwrite of data, a force-push), a sign-off or consent, your own instructions ("two instructions conflict"), or a hands-on action only you can take at the level, or whose title says `PM only` (the Management blocker sweep marks what only you can clear that way). The details are read too, for a hands-on action only you can take, data loss or a named secret. Those stay your decision, as before.
+
+A team-decides escalation shows in **Needs you** as an FYI with a countdown and **Veto / change**, and doesn't count as waiting on you. The window is **30 minutes** unless you change it under **⚙️ Settings › 👥 Team › Team decides**, where you can also tick **I'm away**: then the team decides at once. When the window ends without a veto, the office answers the agent with its recommendation, through the same delivery as your own answers (it reaches the agent even if it went home), and records `escalation.auto-decided` in the [Audit log](../using-the-office/audit-log.md). The deadline is kept with the escalation, so a restart doesn't lose it: a window that ended while the office was off is decided soon after it starts.
+
+- **Veto / change before the window ends**: it becomes your decision, with its options, like any other. Write an answer in the dialog to send it straight away.
+- **Veto / change after**: the agent is told the team's decision is overruled, to undo what it did for it where it can, and what to do instead if you wrote it. When the go-ahead hasn't reached the agent yet, or the agent isn't at work, the veto replaces it as the answer owed to the agent, so it never gets the go-ahead without the veto.
+
+Both are audited as `escalation.auto-decide-vetoed`. **✓ Noted** can't close a team-decides card in its window: the agent would never hear. Answering the card yourself in its window makes it yours: the office never answers it as well. When another agent raises the same ask while the window runs it joins the card as a +1, and a +1 that recommends something else, or asks for your decision, hands the card back to you.
+
+At **4 Autonomous**, a `question` (with or without a recommendation, which goes along as a proposal) goes first to the member who covers Management (on an Enterprise team, the Project Coordinator), who answers the agent directly with `office-workers tell`, naming its `ESC-` id; you see it as an FYI and can take it over with Veto / change before its window ends (the member is then told not to answer). When the window ends the office closes it only if that member answered; if not, it comes to you as a decision. A question from the member who covers Management stays with you, and so does one when nobody covering Management is at work. Jeff's asks from an agent's chat follow the same rule: when his [second look](../automation/jeff-router.md#the-second-look-sonnet-with-the-projects-context) is at least 85% sure the team could answer a question at this level, it goes to the member covering the team he names (the Coordinator's own questions to the Lead named), as a *team decides* FYI you can veto; anything that stays yours comes to you.
 
 ## What changing the level does
 

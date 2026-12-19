@@ -59,6 +59,8 @@ function readAnswer(e: Escalation, a: EscalationAnswer): { verdict: EscalationVe
   // A permission denial (escalation-fold.ts): an Approve changes no Claude Code setting, so only Keep blocked
   // (a reject) or closing it as a duplicate answers it; Allow writes the rule, and a seen run closes it.
   if (e.permission && a.verdict !== 'reject' && a.outcome !== 'superseded') return `This is a permission block, not a decision: approving it in the office doesn't change Claude Code's permission settings, so ${e.by} would stay blocked. Use "Allow this command" on its card in Needs you (or Keep blocked); it closes once the office sees \`${e.permission.command}\` run.`;
+  // The team decides it when its veto window ends (server/auto-decide/): noting it would leave the agent unanswered.
+  if (e.teamDecides?.state === 'pending' && (a.outcome === 'noted' || a.verdict === 'dismiss') && a.outcome !== 'superseded') return `The team decides this one when its veto window ends: ${e.by} then goes ahead with the recommendation. Let it run, or use Veto / change.`;
   let verdict = a.verdict;
   if (a.outcome) {
     const { kind } = escalationKind(e);
@@ -96,6 +98,15 @@ export function escalationSpec(roster: Roster, floor: TeamFloor, id: string, a: 
     revision: { kind: a.noWork && verdict !== 'dismiss' ? 'no-work-required' : kindOf(verdict, a.outcome), text, by: a.by },
     targets: (rev) => {
       const out: Target[] = [];
+      // Someone answered a team-decides card still open (its revision is saved): theirs now, so the office never
+      // answers it too, even while this dispatch's outcome is unclear and the card stays open, nor reverts it to
+      // pending when its own answer lost the race (server/auto-decide/, whose answers are by "The office").
+      if (e.teamDecides && e.teamDecides.state !== 'vetoed' && e.status === 'open' && a.by !== 'The office') {
+        e.teamDecides.state = 'vetoed';
+        e.teamDecides.vetoed = { at: roster.deps.now(), by: a.by, after: false, text: 'answered it' };
+        e.fyi = false;
+        roster.touch(floor);
+      }
       // A dismissed FYI doesn't spend a turn of the agent's; anything else is an answer it acts on.
       if (verdict === 'dismiss') return out;
       const member = e.role ? d.members[e.role] : undefined;

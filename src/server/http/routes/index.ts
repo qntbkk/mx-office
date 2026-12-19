@@ -58,6 +58,7 @@ import { firstRunFixRoutes } from './first-run-fix.js';
 import { testingRoutes } from './testing.js';
 import { stuckRoutes } from './stuck.js';
 import { autonomyPolicyRoutes } from './autonomy-policy.js';
+import { autoDecideRoutes } from './auto-decide.js';
 import { asksRoutes } from './asks.js';
 import { signoffRoutes } from './signoff.js';
 import { stageRoutes } from './stage.js';
@@ -238,6 +239,9 @@ export const routes: readonly Route[] = [
   stuckRoutes.setSettings,
   autonomyPolicyRoutes.view,
   autonomyPolicyRoutes.set,
+  autoDecideRoutes.settings,
+  autoDecideRoutes.setSettings,
+  autoDecideRoutes.veto,
   asksRoutes.view,
   asksRoutes.act,
   signoffRoutes.act,

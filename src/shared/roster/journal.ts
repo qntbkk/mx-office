@@ -88,7 +88,7 @@ export function parseProposal(line: string): ParsedProposal | undefined {
   const title = (split ? split[1] : rest).replace(/\*\*/g, '').trim().slice(0, 120);
   if (!title) return undefined;
   const detail = (split ? split[2] : '').trim().slice(0, 1000);
-  // A "task" only a person can do (merge, sign in, paste a key, install, allow, restart) waits for the Project Manager at every level.
+  // A "task" that asks for a hands-on action (the hands-on table) is `human-action`; toProposals gives one the floor's level lets the team take back its own kind.
   if (kind === 'task' && isHandsOn(`${title} ${detail}`)) kind = 'human-action';
   return { kind, title, detail };
 }

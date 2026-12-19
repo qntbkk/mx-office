@@ -5,7 +5,10 @@
 //     so when it has an open escalation that isn't an FYI (or it's asking at its terminal). On: when
 //     Jeff is sure and the rule isn't, he raises the escalation for it, once per turn; under the
 //     'agree' policy (the default) only when its message really asks something (jeff-ask.ts), and
-//     never one the worker has already raised. Held back, the row is logged as a disagreement.
+//     never one the worker has already raised. Held back, the row is logged as a disagreement. Before he
+//     raises one, a second look on the floor's judgement model (Sonnet, high effort, by default) reads it
+//     with the floor's context (jeff-judgement.ts): only a new ask it's sure of is raised, to the Project
+//     Manager or, when the team could answer it at this level, to the member covering that team.
 //   - triage: a new issue appeared on the board. Which team is it for? The rule is its `team:` label,
 //     if it has one. On: an unlabelled issue gets Jeff's team when he's confident.
 // Shadow logs both verdicts side by side (judge/<floor>.jsonl) and never acts, so the Project Manager
@@ -29,6 +32,7 @@ import { isHandsOn } from '../../shared/roster/hands-on.js';
 import { fyiNow } from '../../shared/roster/escalation.js';
 import { managerRole } from './coverage.js';
 import { JeffPriority } from './jeff-priority.js';
+import { secondLine, secondLook, secondRow } from './jeff-judgement.js';
 import { foldOfficeAsk } from './escalation-fold.js';
 import type { TeamFloor } from './types.js';
 import { audit, jeff } from '../audit/index.js';
@@ -83,6 +87,8 @@ export function questionLine(text: string): string {
 }
 
 const pct = (n: number) => n.toFixed(2);
+/** His speech bubble when he held one back. */
+const HELD_VERDICT: Record<NonNullable<JudgeRow['held']>, string> = { 'no-ask': 'no ask: held', duplicate: 'raised already', unsure: 'unsure: held' };
 
 export class Jeff {
   readonly log: JudgeLog;
@@ -161,22 +167,36 @@ export class Jeff {
       const over = now.status === 'done' || now.status === 'idle';
       // An ask naming an open or answered escalation (ESC-<id>, its decision id, the same denied command) isn't filed again (escalation-fold.ts).
       const folded = mode === 'on' && call.escalate && over && foldOfficeAsk(this.roster, floor, { workerId: now.id, by: now.name, ...(role ? { role } : {}) }, { urgency: 'important', title, details: '', options: [] }, `chat:${role ?? now.id}:${title.toLowerCase().replace(/\s+/g, ' ').trim()}`.slice(0, 300));
-      // Only while its turn is still over: a person (or anything else) may have moved it on meanwhile.
+      // About to act: the second look on the floor's judgement model, with its context, decides (jeff-judgement.ts).
+      const second = !folded && mode === 'on' && call.escalate && over ? await secondLook(this.roster, floor, now, role, text) : undefined;
+      const held = second?.call.call === 'hold' ? second.call.held : call.held;
+      // Only while its turn is still over: a person (or anything else) may have moved it on meanwhile (the second look takes a while).
+      const after = floor.worker(w.id) ?? now;
+      const go = !folded && mode === 'on' && call.escalate && over && second?.call.call !== 'hold' && (after.status === 'done' || after.status === 'idle');
+      const urgency = second?.verdict?.judgement.priority === 'urgent' ? 'urgent' : 'important';
+      // Only Autonomous routes a question to the team (TEAM_DECIDES); the office still checks what stays the Project Manager's when it files it.
+      const route = second?.call.call === 'route' && second.to && d.settings.autonomy >= 4 ? { teamRoute: second.to } : {};
+      const judged = second ? `\n\n${secondLine(second)}`.trimEnd() : '';
+      let routedTo: string | undefined;
       if (folded) acted = false;
-      else if (mode === 'on' && call.escalate && lead && over) {
-        const details = [`${now.name} asked you this in its chat and didn't escalate it, so the office filed it from the chat (Jeff, ${kind.choice}, ${Math.round(noul * 100)}% sure). Answer here and it goes to ${now.name} as its next prompt.`, '', 'Its last message:', '', clipState(text, 2000)].join('\n');
-        this.roster.escalations.raiseFor(floor, { workerId: now.id, by: now.name, ...(role ? { role } : {}) }, { urgency: 'important', trigger: isHandsOn(`${title} ${ask ?? ''}`) ? 'needs-human' : 'question', title, details, options: [] }, `🧑‍⚖️ Jeff (Router) filed an ask from ${now.name}'s chat for you: it didn't escalate it`);
+      else if (go && lead) {
+        const details = [`${now.name} asked you this in its chat and didn't escalate it, so the office filed it from the chat (Jeff, ${kind.choice}, ${Math.round(noul * 100)}% sure). Answer here and it goes to ${now.name} as its next prompt.${judged}`, '', 'Its last message:', '', clipState(text, 2000)].join('\n');
+        const e = this.roster.escalations.raiseFor(floor, { workerId: now.id, by: now.name, ...(role ? { role } : {}) }, { urgency, trigger: !route.teamRoute && isHandsOn(`${title} ${ask ?? ''}`, d.settings.autonomy) ? 'needs-human' : 'question', title, details, options: [] }, `🧑‍⚖️ Jeff (Router) filed an ask from ${now.name}'s chat${route.teamRoute ? ' for the team' : ' for you'}: it didn't escalate it`, route);
+        routedTo = e.teamDecides?.mode === 'route' ? e.teamDecides.to?.name : undefined;
         acted = true;
-      } else if (mode === 'on' && call.escalate && over) {
-        const details = [`Jeff noticed ${now.name} ended its turn waiting on you (${kind.choice}, ${Math.round(noul * 100)}% sure). Answer here and it goes to ${now.name} as its next prompt.`, '', 'Its last message:', '', clipState(text, 2000)].join('\n');
-        this.roster.escalations.raiseFor(
+      } else if (go) {
+        const details = [`Jeff noticed ${now.name} ended its turn waiting on you (${kind.choice}, ${Math.round(noul * 100)}% sure). Answer here and it goes to ${now.name} as its next prompt.${judged}`, '', 'Its last message:', '', clipState(text, 2000)].join('\n');
+        const e = this.roster.escalations.raiseFor(
           floor,
           { workerId: now.id, by: now.name, role: this.roster.roleOf(floor, now.id) },
-          { urgency: 'important', trigger: 'blocked', title, details, options: [] },
-          `🧑‍⚖️ Jeff (Router) escalated to the Project Manager for ${now.name}: it ended its turn waiting on you`,
+          { urgency, trigger: route.teamRoute ? 'question' : 'blocked', title, details, options: [] },
+          `🧑‍⚖️ Jeff (Router) escalated ${route.teamRoute ? 'a question' : 'to the Project Manager'} for ${now.name}: it ended its turn waiting on you`,
+          route,
         );
+        routedTo = e.teamDecides?.mode === 'route' ? e.teamDecides.to?.name : undefined;
         acted = true;
       }
+      const cost = v.cost !== undefined || second?.verdict?.cost !== undefined ? (v.cost ?? 0) + (second?.verdict?.cost ?? 0) : undefined;
       this.record(floor, v, {
         kind: 'waiting',
         subject: `${now.name} (${now.id})`,
@@ -185,9 +205,11 @@ export class Jeff {
         rule: rule ? 'waiting' : 'not waiting',
         agree: says === rule,
         acted,
-        ...(call.held ? { held: call.held } : {}),
+        ...(held ? { held } : {}),
         text: clipState(text, TEXT_LOGGED),
-        verdict: folded ? 'folded into the escalation it names' : call.held ? (call.held === 'no-ask' ? 'no ask: held' : 'raised already') : says ? '→ PM' : 'carry on',
+        ...(cost !== undefined ? { cost } : {}),
+        ...(second ? { second: secondRow(second, acted ? (routedTo ? 'route' : 'raise') : 'hold', routedTo) } : {}),
+        verdict: folded ? 'folded into the escalation it names' : held ? HELD_VERDICT[held] : routedTo ? `→ ${routedTo}` : says ? '→ PM' : 'carry on',
       });
     } finally {
       this.asking.delete(key);
@@ -243,9 +265,10 @@ export class Jeff {
   record(floor: TeamFloor, v: Verdict, r: Omit<JudgeRow, 'at' | 'by' | 'model' | 'ms'> & { verdict: string }) {
     const { verdict, ...rest } = r;
     const at = this.roster.deps.now();
-    this.log.append(floor.id, { at, by: v.by, model: v.model, ms: v.ms, ...rest });
+    const cost = r.cost ?? v.cost;
+    this.log.append(floor.id, { at, by: v.by, model: v.model, ms: v.ms, ...rest, ...(cost !== undefined ? { cost } : {}) });
     floor.judged?.({ kind: r.kind, by: v.by, verdict, agree: r.agree, acted: r.acted, at });
-    audit.record({ floor: floor.id, actor: jeff(), action: r.acted ? 'judge.act' : 'judge.verdict', target: { kind: r.kind === 'waiting' ? 'worker' : 'issue', label: r.subject }, summary: `${r.acted ? 'Acted on' : 'Judged'} ${r.subject}: ${verdict}${r.agree === false ? " (the office's rule disagreed)" : ''}`, details: { kind: r.kind, mode: this.roster.data(floor.id).settings.jeff[r.kind], jeff: r.jeff, rule: r.rule, agree: r.agree, by: v.by, model: v.model, ms: v.ms }, severity: r.acted ? 'notice' : 'info' });
+    audit.record({ floor: floor.id, actor: jeff(), action: r.acted ? 'judge.act' : 'judge.verdict', target: { kind: r.kind === 'waiting' ? 'worker' : 'issue', label: r.subject }, summary: `${r.acted ? 'Acted on' : 'Judged'} ${r.subject}: ${verdict}${r.agree === false ? " (the office's rule disagreed)" : ''}`, details: { kind: r.kind, mode: this.roster.data(floor.id).settings.jeff[r.kind], jeff: r.jeff, rule: r.rule, agree: r.agree, by: v.by, model: v.model, ms: v.ms, ...(r.second ? { second: { model: r.second.model, ask: r.second.ask, confidence: r.second.confidence, call: r.second.call, ...(r.second.to ? { to: r.second.to } : {}) } } : {}), ...(cost !== undefined ? { cost } : {}) }, severity: r.acted ? 'notice' : 'info' });
   }
 
   summary(floorId: string, status: JeffStatus): JudgeSummary {

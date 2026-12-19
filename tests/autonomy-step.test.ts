@@ -52,7 +52,7 @@ const snap = (l: AutonomyLevel) => {
 };
 
 test('the preview of each level, generated from the gate tables (snapshot)', () => {
-  const NEEDS = ['Spending past the budget [stops]', 'Hands-on actions only a person can do (sign-ins, keys, installs) [only-you]'];
+  const NEEDS = ['Spending past the budget [stops]', 'Hands-on actions only a person can do (sign-ins, keys, admin rights) [only-you]'];
   assert.deepEqual(snap(1), {
     one: 'You approve every piece of work before it starts.',
     may: [],
@@ -83,7 +83,7 @@ test('the preview of each level, generated from the gate tables (snapshot)', () 
     mayNote: '',
     approvals: ['Client-facing milestones [told]', ...NEEDS],
     turns: 'Finished turns are quiet; what needs you arrives as an escalation.',
-    alerts: 'Only critical issues alert you.',
+    alerts: 'Alerts you about a budget risk, as well as critical issues.',
   });
 });
 

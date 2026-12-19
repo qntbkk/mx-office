@@ -16,9 +16,11 @@ export const asksSomething = (e: Pick<Escalation, 'options' | 'title' | 'details
 
 /**
  * An escalation's kind: hands-on when it's a needs-human one (or an approved human-action proposal's
- * card); an FYI that asks something is a decision, and says it was filed as FYI; else FYI or decision.
+ * card); an FYI that asks something is a decision, and says it was filed as FYI; else FYI or decision. One
+ * the team decides (shared/auto-decide.ts) is an FYI while it's filed so: Veto / change, never Noted.
  */
-export function escalationKind(e: Pick<Escalation, 'trigger' | 'fyi' | 'options' | 'title' | 'details' | 'from'>): { kind: DecisionKind; filedAsFyi: boolean } {
+export function escalationKind(e: Pick<Escalation, 'trigger' | 'fyi' | 'options' | 'title' | 'details' | 'from'> & Partial<Pick<Escalation, 'teamDecides'>>): { kind: DecisionKind; filedAsFyi: boolean } {
+  if (e.fyi && e.teamDecides) return { kind: 'fyi', filedAsFyi: false };
   if (e.trigger === 'needs-human' || e.from?.kind === 'proposal') return { kind: 'hands-on', filedAsFyi: false };
   if (e.fyi) return asksSomething(e) ? { kind: 'decision', filedAsFyi: true } : { kind: 'fyi', filedAsFyi: false };
   return { kind: 'decision', filedAsFyi: false };
@@ -45,9 +47,9 @@ export function afterWords(kind: DecisionKind, o: { owner: string; question?: bo
 export const doneMessage = (person: string) => `${person} says it's done: please re-check`;
 
 /** A card's main buttons, by kind: what the page draws and the server accepts. */
-export type CardAct = 'option' | 'reply' | 'ask' | 'done' | 'cant-now' | 'noted' | 'resolved' | 'still-needed' | 'go' | 'separate';
+export type CardAct = 'option' | 'reply' | 'ask' | 'done' | 'cant-now' | 'noted' | 'resolved' | 'still-needed' | 'go' | 'separate' | 'veto';
 
-export function cardActs(c: Pick<DecisionCard, 'kind' | 'escalation' | 'gone' | 'options' | 'sources'>): CardAct[] {
+export function cardActs(c: Pick<DecisionCard, 'kind' | 'escalation' | 'gone' | 'options' | 'sources'> & Partial<Pick<DecisionCard, 'teamDecides'>>): CardAct[] {
   const sep: CardAct[] = c.sources.length > 1 ? ['separate'] : [];
   if (!c.escalation) return ['go', ...sep];
   if (c.gone) return ['resolved', 'still-needed', ...sep];
@@ -55,7 +57,8 @@ export function cardActs(c: Pick<DecisionCard, 'kind' | 'escalation' | 'gone' | 
     case 'hands-on':
       return ['done', 'cant-now', 'ask', ...sep];
     case 'fyi':
-      return ['noted', ...sep];
+      // The team decides it when its window ends (server/auto-decide/): noting it would leave the agent unanswered.
+      return c.teamDecides ? ['veto', ...sep] : ['noted', ...sep];
     default:
       return [...(c.options?.length ? (['option'] as CardAct[]) : []), 'reply', 'ask', ...sep];
   }

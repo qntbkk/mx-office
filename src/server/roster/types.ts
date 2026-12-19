@@ -7,7 +7,7 @@ import type { RoleId, TeamId } from '../../shared/roster/roles.js';
 import type { IssueMaker } from './issues.js';
 import type { JudgeMade } from '../../shared/judge.js';
 import type { PipelineStage } from '../../shared/roster/types.js';
-import type { AskOpts, Questions, Verdict } from '../judge/index.js';
+import type { AskOpts, JudgementOpts, JudgementVerdict, Questions, Verdict } from '../judge/index.js';
 
 export interface HireAsk {
   name: string;
@@ -88,6 +88,12 @@ export interface RosterDeps {
   pipelineStage?: (dir: string) => PipelineStage | undefined;
   /** Jeff's answers (server/judge/): undefined when he has none, and with no judge at all he's never asked. */
   judge?: (text: string, questions: Questions, opts?: AskOpts) => Promise<Verdict | undefined>;
+  /**
+   * Jeff's second look (judge/judgement.ts): the context (judge/context.ts) read by the floor's judgement model
+   * before he acts on the first look. 'unavailable' with no model for it (the first look's call stands, as before);
+   * undefined when it failed. Without it at all he acts on the first look alone.
+   */
+  judgement?: (input: string, refs: Record<string, string>, opts: JudgementOpts) => Promise<JudgementVerdict | 'unavailable' | undefined>;
   /** Whether Studio Pro has the floor's project open (Studio mode holds the agents' writes): no back-to-work nudge then. */
   studioOpen?: (floorId: string) => boolean;
   /**

@@ -18,6 +18,7 @@ import { permissionDenial, permissionOptions, ranDenied, sameDenied } from '../.
 import { refsFromTitle } from '../../shared/decisions/ids.js';
 import type { RoleId } from '../../shared/roster/roles.js';
 import { audit, office } from '../audit/index.js';
+import { teamPending } from '../../shared/auto-decide.js';
 import type { Roster } from './index.js';
 import type { TeamFloor } from './types.js';
 
@@ -205,5 +206,8 @@ export function sawCommandRun(roster: Roster, floor: TeamFloor, workerId: string
   return done;
 }
 
-/** Whether an open escalation may take an ask as a +1 (Escalations.joinable's rule, for one ask). */
-export const joinsFyi = (askIsFyi: boolean) => (e: Escalation) => !fyiNow(e) || askIsFyi;
+/**
+ * Whether an open escalation may take an ask as a +1 (Escalations.joinable's rule, for one ask). A team-decides
+ * card in its window takes any (Escalations.join hands it back to the Project Manager when the +1 asks for that).
+ */
+export const joinsFyi = (askIsFyi: boolean) => (e: Escalation) => !fyiNow(e) || askIsFyi || teamPending(e);

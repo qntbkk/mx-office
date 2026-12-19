@@ -37,17 +37,17 @@ export const analysisRoutes = {
   },
   /**
    * GET /api/judge?floor=<id>: Jeff (the Router)'s judgements on a floor next to the office's own rules:
-   * where he answers from now, per judgement its mode, agreement, Jev vs Haiku and latency, the last 50
-   * (disagreements first).
+   * where he answers from now and his second look's model, per judgement its mode, agreement, Jev vs Haiku
+   * and latency, the last 50 (disagreements first), what he cost, and whether the viewer may change his model.
    */
   judge: {
     method: 'GET',
     path: '/api/judge',
     auth: 'session',
-    handle(ctx, { res, url }) {
+    handle(ctx, { res, url, session }) {
       const floor = floorParam(ctx, url);
       if (!floor) return send(res, 404, { error: 'No such project' });
-      return send(res, 200, rosterOf(ctx).jeff.summary(floor.id, judgeOf(ctx).status()));
+      return send(res, 200, { ...rosterOf(ctx).jeff.summary(floor.id, judgeOf(ctx).status()), admin: ctx.meOf(session.account?.id).admin });
     },
   },
   /** GET /api/summary?floor=<id>: what's happening on a floor, for the panel above its board. */
