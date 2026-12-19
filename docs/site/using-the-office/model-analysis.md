@@ -33,9 +33,10 @@ The last 25 runs with model, task, cost, time and outcome. Runs that can't be ra
 
 A section on Jeff, the office's quick judge:
 
-- his status: **Jev live**, **on Haiku** or **unavailable**;
+- his pill: his judgement model and effort (**Sonnet · high**), or, with no Claude CLI for the second look, **Jev live**, **on Haiku** or **unavailable**;
+- a line with which model gives the first look (Jev or Claude Haiku) and the second, what he cost the project today and over 14 days, and how many second looks ran today; an admin also gets a **Model** picker (Haiku, Sonnet, Opus) that saves at once;
 - one card per judgement, **🙋 Waiting on you** and **🏷️ Issue triage**: its mode (Off, Shadow, On), how often he agrees with the office's own rule, how many he judged and acted on, the Jev and Haiku split, his average latency, and 14 days of bars;
-- **Recent disagreements**: when, which judgement, the subject, what Jeff said, what the rule said, and who answered (Jev or Haiku).
+- **Recent disagreements**: when, which judgement, the subject, what Jeff said (and *held: …* when he held it back: no real ask, raised already, not sure enough), what the rule said, and who answered (Jev or Haiku, plus the second look's model).
 
 Switch a judgement to **On** once he agrees with you. See [Jeff · Router](../automation/jeff-router.md).
 

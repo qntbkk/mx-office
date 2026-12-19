@@ -10,7 +10,7 @@
 import { dropKeys, forgetWith } from '../office/forget.js';
 import { randomBytes } from 'node:crypto';
 import type { WorkerInfo } from '../../shared/protocol.js';
-import { URGENCY_ICON, decisionReason, fyiNow, isAlarming, escalationOrder, makeEscalation, type Escalation, type EscalationAsk, type EscalationOutcome, type EscalationVerdict } from '../../shared/roster/escalation.js';
+import { URGENCY_ICON, decisionReason, isAlarming, escalationOrder, makeEscalation, type Escalation, type EscalationAsk, type EscalationOutcome, type EscalationVerdict } from '../../shared/roster/escalation.js';
 import { answerMarker } from '../../shared/dispatch.js';
 import { refsFromTitle } from '../../shared/decisions/ids.js';
 import type { AnswerResult } from '../dispatch/service.js';
@@ -30,6 +30,7 @@ import type { TeamFloor } from './types.js';
 import { audit, agent, byWhom, jeff, office } from '../audit/index.js';
 import { relayedToCoordinator } from '../chatter/hooks.js';
 import { escalationRaised } from './raise-hooks.js';
+import { joinHandsBack, teamDecidesMode } from '../../shared/auto-decide.js';
 
 /** The Project Coordinator hears about new escalations this long after the last one, all in one message. */
 export const COORDINATOR_DEBOUNCE_MS = 60_000;
@@ -101,10 +102,17 @@ export class Escalations {
     return this.raiseOrJoin(floor, w, ask);
   }
 
-  /** The open ones a new ask could join: a loud one doesn't hide inside an FYI, which only another FYI joins. */
+  /** The open ones a new ask could join: a loud one doesn't hide inside an FYI, which only another FYI joins (a team-decides card in its window takes any: join). */
   private joinable(floor: TeamFloor, ask: EscalationAsk): Escalation[] {
-    const fyi = this.askIsFyi(floor, ask);
-    return this.roster.data(floor.id).escalations.filter((e) => e.status === 'open' && (!fyiNow(e) || fyi));
+    const joins = joinsFyi(this.askIsFyi(floor, ask));
+    return this.roster.data(floor.id).escalations.filter((e) => e.status === 'open' && joins(e));
+  }
+
+  /** Whether an Autonomous question from `role` can go to whoever covers Management first: someone else, at work. */
+  private routesTo(floor: TeamFloor, role: RoleId | undefined, to?: RoleId): boolean {
+    const d = this.roster.data(floor.id);
+    const m = to ?? managerRole(d);
+    return role !== m && d.members[m]?.phase === 'active' && !!this.roster.workerOf(floor, d.members[m]);
   }
 
   /** Whether an ask would be filed as FYI on the floor. */
@@ -121,6 +129,14 @@ export class Escalations {
     const note = [`+1 from ${w.name}: ${ask.title}`, ask.details.slice(0, 1500)].filter(Boolean).join('\n');
     same.details = `${same.details}\n\n${note}`.slice(-12_000);
     if (URGENCIES.indexOf(ask.urgency) > URGENCIES.indexOf(same.urgency)) same.urgency = ask.urgency;
+    // A team-decides card in its window: a +1 the team wouldn't decide the same way makes it the Project Manager's (shared/auto-decide.ts).
+    const back = joinHandsBack(same.level, same, ask, this.askIsFyi(floor, ask));
+    if (back) {
+      same.fyi = false;
+      same.teamDecides!.state = 'vetoed';
+      same.teamDecides!.vetoed = { at: this.roster.deps.now(), by: 'The office', after: false, text: back };
+      audit.record({ floor: floor.id, actor: office(), action: 'escalation.auto-decide-vetoed', target: { kind: 'escalation', id: same.id, label: same.title }, summary: `Handed back to the Project Manager: ${back}: ${same.title}`, details: { after: false, why: back, worker: w.id }, severity: 'notice' });
+    }
     audit.record({ floor: floor.id, actor: agent(w.name, w.id), action: 'escalation.raise', target: { kind: 'escalation', id: same.id, label: same.title }, summary: `+1 on ${same.by}'s open escalation (the same ask${byJeff ? ', in Jeff’s judgement' : ''}): ${ask.title}`, details: { joined: same.id, urgency: ask.urgency, worker: w.id, ...(byJeff ? { by: 'jeff' } : {}) }, severity: 'info' });
     floor.activity?.(`➕ ${w.name} raised the same as ${same.by}'s open escalation${byJeff ? ' (Jeff judged it the same ask)' : ''}: ${same.title}`);
     this.roster.touch(floor);
@@ -132,8 +148,8 @@ export class Escalations {
    * stopped waiting on the Project Manager without having escalated. Never filed as FYI: the member is
    * benched and nothing else brings it back, so the Project Manager must see it in their approvals.
    */
-  raiseFor(floor: TeamFloor, who: { workerId: string; by: string; role?: RoleId }, ask: EscalationAsk, source?: string): Escalation {
-    return this.add(floor, who, ask, true, source);
+  raiseFor(floor: TeamFloor, who: { workerId: string; by: string; role?: RoleId }, ask: EscalationAsk, source?: string, opts: { teamRoute?: RoleId } = {}): Escalation {
+    return this.add(floor, who, ask, true, source, false, opts.teamRoute);
   }
 
   /**
@@ -153,8 +169,10 @@ export class Escalations {
    * `source`: the activity line for one the office raised, when it isn't from a handoff note (Jeff's).
    * `fyi`: true files it as FYI whatever the level; false (the default) leaves it to the level, except
    * that one the office raised is never FYI; 'level' leaves it to the level even then.
+   * `teamRoute`: Jeff's second look judged the team could answer this one, through that role's member
+   * (roster/jeff-judgement.ts): the team-decides rule is asked as for an agent's own, and a routed question goes there.
    */
-  private add(floor: TeamFloor, who: { workerId: string; by: string; role?: RoleId }, ask: EscalationAsk, byOffice = false, source?: string, fyi: boolean | 'level' = false): Escalation {
+  private add(floor: TeamFloor, who: { workerId: string; by: string; role?: RoleId }, ask: EscalationAsk, byOffice = false, source?: string, fyi: boolean | 'level' = false, teamRoute?: RoleId): Escalation {
     const d = this.roster.data(floor.id);
     const { role } = who;
     const team = role ? ROLE_BY_ID.get(role)!.team : undefined;
@@ -163,15 +181,21 @@ export class Escalations {
     if (fyi === true) e.fyi = true;
     // A tool call Claude Code's permission layer denied: a settings card, never an approval (escalation-fold.ts).
     markPermission(e, role ? `${who.by} (${ROLE_BY_ID.get(role)!.title})` : who.by, e.at, byOffice);
+    // The team decides it at this level (shared/auto-decide.ts): an FYI with a veto window (server/auto-decide/ sets it), never the PM's decision.
+    const decides = (!byOffice || teamRoute) && fyi === false ? teamDecidesMode(e.level, e, { routeTo: this.routesTo(floor, role, teamRoute) }) : undefined;
+    if (decides) {
+      e.fyi = true;
+      e.teamDecides = { mode: decides, state: 'pending', ...(decides === 'route' && teamRoute ? { to: { role: teamRoute, name: d.members[teamRoute].name } } : {}) };
+    }
     // FYI is information only: an agent's that asks for a decision is filed as one. One the office files as FYI itself stays FYI.
     if (e.fyi && (fyi === true || (byOffice && fyi === 'level'))) e.fyiKept = true;
-    const reason = e.fyi && !e.fyiKept ? decisionReason(e) : undefined;
+    const reason = e.fyi && !e.fyiKept && !e.teamDecides ? decisionReason(e) : undefined;
     if (reason) {
       e.fyi = false;
       e.fyiCorrected = reason;
     }
     d.escalations.push(e);
-    audit.record({ floor: floor.id, actor: byOffice ? (source?.includes('Jeff') ? jeff() : office()) : agent(who.by, who.workerId), action: 'escalation.raise', target: { kind: 'escalation', id: e.id, label: e.title }, summary: `${byOffice ? `Escalated for ${who.by}` : 'Escalated to the Project Manager'} (${e.fyi ? 'FYI' : e.urgency}): ${e.title}`, details: { urgency: e.urgency, fyi: e.fyi, trigger: ask.trigger, role, worker: who.workerId }, severity: isAlarming(e) ? 'warning' : 'notice' });
+    audit.record({ floor: floor.id, actor: byOffice ? (source?.includes('Jeff') ? jeff() : office()) : agent(who.by, who.workerId), action: 'escalation.raise', target: { kind: 'escalation', id: e.id, label: e.title }, summary: `${byOffice ? `Escalated for ${who.by}` : 'Escalated to the Project Manager'} (${e.fyi ? 'FYI' : e.urgency}): ${e.title}`, details: { urgency: e.urgency, fyi: e.fyi, trigger: ask.trigger, role, worker: who.workerId, ...(decides ? { teamDecides: decides } : {}) }, severity: isAlarming(e) ? 'warning' : 'notice' });
     if (reason) audit.record({ floor: floor.id, actor: office(), action: 'escalation.fyi-corrected', target: { kind: 'escalation', id: e.id, label: e.title }, summary: `Filed as a decision, not FYI: ${reason}`, details: { reason, urgency: e.urgency, level: e.level, worker: who.workerId }, severity: 'info' });
     const loud = isAlarming(e);
     const tag = e.fyi ? 'FYI' : e.urgency;

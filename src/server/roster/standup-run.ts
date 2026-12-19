@@ -95,7 +95,7 @@ export class StandupRunner {
         const choice: InterruptChoice = !busy ? 'interrupt' : scheduled ? 'journal' : (choices[role.id] ?? 'after');
         if (choice !== 'journal') {
           const key = `${floor.id}:${role.id}`;
-          const r = this.roster.delivery.send(floor, w, standupPrompt(role.id, date, stamp, this.extraFor(floor, role.id, now)), {
+          const r = this.roster.delivery.send(floor, w, standupPrompt(role.id, date, stamp, this.extraFor(floor, role.id, now), d.settings.autonomy), {
             origin: scheduled ? 'office' : 'person',
             ...(scheduled ? {} : { by }),
             resume: true,

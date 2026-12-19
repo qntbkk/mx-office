@@ -36,7 +36,8 @@ test('the escalation thresholds per level: Directive escalates plan/scope/design
   assert.deepEqual(row('blocked'), [true, true, false, false]);
   assert.deepEqual(row('milestone'), [true, false, true, false]);
   assert.deepEqual(row('repeated-failure'), [true, false, true, false]);
-  assert.deepEqual(row('budget-risk'), [true, false, true, false]);
+  // Money is the Project Manager's at Autonomous too (it was filed as FYI there before team decides).
+  assert.deepEqual(row('budget-risk'), [true, false, true, true]);
   for (const t of CRITICAL_TRIGGERS) assert.deepEqual(row(t), [true, true, true, true], `${t} escalates at every level`);
   assert.deepEqual(LEVELS.map((l) => REVIEW_POLICY[l].askBeforeNextStep), [true, false, false, false]);
   assert.deepEqual(LEVELS.map((l) => REVIEW_POLICY[l].maxRevisions), [2, 2, 3, 3]);

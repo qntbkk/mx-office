@@ -17,6 +17,8 @@ import { lookFor, standing, type Outfit } from '../../pixel/chars';
 import './escalations.css';
 import { answerControls } from '../change-answer/controls';
 import { NO_WORK_REQUIRED } from '../../../shared/task-links';
+import { teamPending } from '../../../shared/auto-decide';
+import { teamDecidesStrip } from './team-decides';
 
 const VERDICT_DONE: Record<EscalationVerdict, string> = { reply: '💬 Replied', approve: '✅ Approved', reject: '❌ Rejected', dismiss: '✓ Noted' };
 
@@ -73,6 +75,8 @@ export function escalationCard(floor: string, e: Escalation, admin: boolean, don
         )
       : null,
     e.recommendation ? h('p.esc-rec', {}, h('b', {}, 'Recommends: '), e.recommendation) : null,
+    // The team decides it (./team-decides.ts): the countdown and Veto / change, or what became of it.
+    teamDecidesStrip(floor, e, admin),
     resolved
       ? h('p.esc-answer', {}, h('b', {}, `${VERDICT_DONE[e.resolution!.verdict]} by ${e.resolution!.by}`), ` · ${timeAgo(e.resolution!.at)}`, e.resolution!.text ? ` — ${e.resolution!.text}` : '', e.resolution!.typed ? ` (typed into ${e.by}'s terminal, not received yet)` : e.resolution!.held ? ` (held for ${e.by}: not delivered yet, it goes in when their turn ends)` : e.resolution!.delivered || e.resolution!.verdict === 'dismiss' ? '' : ` (not delivered yet: kept for ${e.by}, and it goes in (waking ${e.by} if asleep) as soon as ${e.by} can take it)`)
       : admin
@@ -86,7 +90,7 @@ export function escalationCard(floor: string, e: Escalation, admin: boolean, don
               h('button.btn.small.esc-reply-btn', { type: 'button', title: `Send your answer to ${e.by} as its next prompt`, onclick: () => send('reply') }, '💬 Reply'),
               h('button.btn.small.ro-approve', { type: 'button', title: `Approve: ${e.by} goes ahead (your note goes with it)`, onclick: () => send('approve') }, '✅ Approve'),
               h('button.btn.small.esc-reject', { type: 'button', title: `Reject: ${e.by} doesn't go ahead (say why)`, onclick: () => send('reject') }, '❌ Reject'),
-              fyi ? h('button.btn.small', { type: 'button', title: 'Noted: resolve it without sending anything', onclick: () => send('dismiss') }, '✓ Noted') : null,
+              fyi && !teamPending(e) ? h('button.btn.small', { type: 'button', title: 'Noted: resolve it without sending anything', onclick: () => send('dismiss') }, '✓ Noted') : null,
             ),
             fyi ? null : h('label.esc-nowork', { title: `With your answer, record that no implementation work is required for it (${e.by} records the decision and starts no work for it)` }, noWorkBox, ` ${NO_WORK_REQUIRED}`),
           )

@@ -4,7 +4,8 @@
 // tests can read exactly what an agent is told. "The Project Manager" is always the human who owns the
 // project; the coordinating agent is "the Project Coordinator" (role id `pm`).
 
-import { autonomyBrief, DECISION_LABEL, HUMAN_FULL, REVIEW_POLICY, TRIGGER_LABEL, type AutonomyLevel } from '../../shared/roster/autonomy.js';
+import { autonomyBrief, DECISION_LABEL, DEFAULT_AUTONOMY, HUMAN_FULL, REVIEW_POLICY, TEAM_DECIDES, TRIGGER_LABEL, type AutonomyLevel } from '../../shared/roster/autonomy.js';
+import { handsOnWords, TEAM_ACTION_FYI, teamActions } from '../../shared/roster/hands-on.js';
 import { VERDICT_WORD, fyiNow, type Escalation, type EscalationVerdict } from '../../shared/roster/escalation.js';
 import { journalPath, playbookPath, ROLE_BY_ID, standupPath, type RoleId } from '../../shared/roster/roles.js';
 import type { Proposal } from '../../shared/roster/types.js';
@@ -24,17 +25,27 @@ const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n)}\n…(th
  * The rule every Lead and the Project Coordinator works by (their Playbook and first message carry
  * it): a question for the human goes through `escalate`, never into the chat. Nobody watches an
  * agent's terminal; one that asks there and ends its turn sits idle until the office benches it, and
- * the question is lost with its session.
+ * the question is lost with its session. Level-aware: what carries options, and what only the Project Manager does.
  */
-export const ASK_THE_PM = [
-  '**Questions for the Project Manager go through `escalate`, never the chat.** The Project Manager does not watch your terminal: a question you write in your chat and then end your turn on is never seen, and an idle session may be benched. Whenever you need the Project Manager (or the client, through them) to answer, decide or sign something off:',
-  '- raise it with `office-workers escalate` (or the `escalate` MCP tool). Batch related questions into one escalation: number them in the details, and give options and your recommendation where sensible;',
-  '- FYI is information only; anything with options or that needs an answer is a decision.',
-  '- then end your turn, or carry on with whatever it does not block. Never end a turn on a question that is not in an open escalation.',
-  '- this wins over any toolkit skill that says to ask the user in chat: never leave an ask only in your chat, a journal, a handoff or a standup page. A hands-on action only a person can do (merge a pull request, sign in, paste a key, install a tool, allow something at the terminal, restart a preview) is `escalate --trigger needs-human`.',
-  '- a status update or any reply that lists things only the Project Manager can do (merge a PR, deploy, sign off, get someone to check something): escalate each of them with `office-workers escalate` before you end the turn, and say which can wait. A list left only in the chat is filed by the office one item at a time, without your options or recommendation.',
-  'It shows in the Project Manager\'s approvals, and their answer comes back to you as a prompt. While it is open (unless the office files it as FYI) you are not benched for being idle; if you are benched meanwhile, the office hires you back with the answer.',
-].join('\n');
+export function askThePm(level: AutonomyLevel): string {
+  // Team decides at this level (shared/roster/autonomy.ts TEAM_DECIDES): a recommendation alone, never options.
+  const team = TEAM_DECIDES[level].length > 0;
+  // What only the Project Manager can do in a status update: merge stays on the list only where the team doesn't merge itself.
+  const merge = teamActions(level).some((a) => a.id === 'merge') ? '' : 'merge a PR, ';
+  return [
+    '**Questions for the Project Manager go through `escalate`, never the chat.** The Project Manager does not watch your terminal: a question you write in your chat and then end your turn on is never seen, and an idle session may be benched. Whenever you need the Project Manager (or the client, through them) to answer, decide or sign something off:',
+    team
+      ? '- raise it with `office-workers escalate` (or the `escalate` MCP tool). Batch related questions into one escalation: number them in the details. Give options and your recommendation only for a decision the Project Manager owns at this level; for one the team decides at this level (your Playbook\'s review protocol), your recommendation alone;'
+      : '- raise it with `office-workers escalate` (or the `escalate` MCP tool). Batch related questions into one escalation: number them in the details, and give options and your recommendation where sensible;',
+    team
+      ? '- FYI is information only; anything with options is the Project Manager\'s decision, and one the team decides at this level is filed as *team decides* (an FYI with a veto window).'
+      : '- FYI is information only; anything with options or that needs an answer is a decision.',
+    '- then end your turn, or carry on with whatever it does not block. Never end a turn on a question that is not in an open escalation.',
+    '- this wins over any toolkit skill that says to ask the user in chat: never leave an ask only in your chat, a journal, a handoff or a standup page. A hands-on action only the Project Manager can take at this level (the list with your autonomy level) is `escalate --trigger needs-human`; one the team takes itself at this level you do, then post as FYI.',
+    `- a status update or any reply that lists things only the Project Manager can do at this level (${merge}deploy, sign off, get someone to check something): escalate each of them with \`office-workers escalate\` before you end the turn, and say which can wait. A list left only in the chat is filed by the office one item at a time, without your options or recommendation.`,
+    'It shows in the Project Manager\'s approvals, and their answer comes back to you as a prompt. While it is open (unless the office files it as FYI) you are not benched for being idle; if you are benched meanwhile, the office hires you back with the answer.',
+  ].join('\n');
+}
 
 /** The first message of a fresh hire of a role: who it is, its Playbook, and where it left off. */
 export function primePrompt(roleId: RoleId, name: string, level: AutonomyLevel, handoff?: { at: number; text: string }, task?: string, answers: string[] = [], team?: string, brainLine?: string): string {
@@ -50,7 +61,7 @@ export function primePrompt(roleId: RoleId, name: string, level: AutonomyLevel, 
     '',
     autonomyBrief(level),
     '',
-    ASK_THE_PM,
+    askThePm(level),
     '',
     handoff
       ? `This is a fresh session: your previous session was benched on ${new Date(handoff.at).toISOString().slice(0, 16).replace('T', ' ')} UTC after writing this handoff note. Pick up from it:\n\n${clip(handoff.text, HANDOFF_CHARS)}`
@@ -67,7 +78,7 @@ export function benchPrompt(roleId: RoleId, lessons: string, stamp: string): str
   return [
     `The office is benching you to free resources: your session will be stopped and cleared once you've finished this turn, and your next hire starts fresh from your Playbook and the note you write now. Do only this:`,
     '',
-    "1. First, if you are waiting on an answer, decision or sign-off from the Project Manager (or the client) that is not already in an open escalation — for instance a question you asked in your chat — raise it now with `office-workers escalate` (or the `escalate` MCP tool), all of them batched in one escalation with options where sensible. That puts it in the Project Manager's approvals, and their answer brings you back.",
+    "1. First, if you are waiting on an answer, decision or sign-off from the Project Manager (or the client) that is not already in an open escalation — for instance a question you asked in your chat — raise it now with `office-workers escalate` (or the `escalate` MCP tool), all of them batched in one escalation with your recommendation (and options for what only the Project Manager decides). That puts it in the Project Manager's approvals, and their answer brings you back.",
     `2. Append a handoff entry to \`${journalPath(role.team)}\`, headed \`## ${stamp} — Handoff\`, with: **What I know** (state of the work, where things are), **Decisions** (and why), **Open threads**, **Next steps**. Make it enough for a fresh session to carry on without asking. End it with one line \`AWAITING-PM: <what you are waiting on, in one line>\` if you are waiting on the Project Manager or the client (each item also in the escalation of step 1: the line alone is not an ask), or \`AWAITING-PM: none\`.`,
     `3. Append any durable lessons (gotchas, working recipes, mistakes not to repeat) to \`${lessons}\`, one dated bullet each. If \`mxcli brain capture\` is available, capture them there too.`,
     '4. Commit both files (with any finished work) and push your branch. Leave unfinished work committed on the branch, never lost.',
@@ -76,14 +87,15 @@ export function benchPrompt(roleId: RoleId, lessons: string, stamp: string): str
   ].join('\n');
 }
 
-/** The standup question to an active Lead. `extra` adds role-specific asks (the analyst's data and memo). */
-export function standupPrompt(roleId: RoleId, date: string, stamp: string, extra = ''): string {
+/** The standup question to an active Lead. `extra` adds role-specific asks (the analyst's data and memo); `level`: the floor's autonomy level, for the hands-on line. */
+export function standupPrompt(roleId: RoleId, date: string, stamp: string, extra = '', level: AutonomyLevel = DEFAULT_AUTONOMY): string {
   const role = ROLE_BY_ID.get(roleId)!;
   return [
     `Standup ${date}. Append a standup entry to \`${journalPath(role.team)}\` headed \`## ${stamp} — Standup\` with these sections, short bullets each (write "- none" for an empty one):`,
     '### Done', '### Next', '### Blockers', '### Proposals',
     'Proposals are what needs the Project Manager (or what you suggest the project does): one per line, `- [kind] Title — why`, kind one of task, scope, design, architecture, peer-review, merge, milestone, client-milestone, budget, human-action. Each becomes an Approve / Reject / Change card for the Project Manager; approved ones become GitHub issues for your team.',
-    'A hands-on action only a person can do (merge a PR, sign in, paste a key, install a tool, allow something at the terminal, restart a preview) is `human-action`, never `task`, and escalate it too (`office-workers escalate --trigger needs-human`).',
+    `A hands-on action only the Project Manager can take at this level (${handsOnWords(level)}) is \`human-action\`, never \`task\`, and escalate it too (\`office-workers escalate --trigger needs-human\`).`,
+    teamActions(level).length ? `What the team takes itself at this level (${handsOnWords(level, 'team')}) is no proposal: do it, and post it as FYI (${TEAM_ACTION_FYI}).` : '',
     extra,
     "Don't start new work because of it, and don't end your turn on it: it's a pause in your task, not the end of it.",
   ].filter(Boolean).join('\n');

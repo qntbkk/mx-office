@@ -108,7 +108,7 @@ test('in a browser: the autonomy step, the summary and the Team settings line, P
       assert.equal(await text(page, '.aw-ph'), 'Preview: 2 Guided');
       const marks = await page.$$eval('.aw-pb > div:nth-child(2) li', (els) => els.map((e) => [e.firstChild?.textContent?.trim(), e.querySelector('.aw-mk')?.textContent]));
       assert.deepEqual(marks.at(-2), ['Spending past the budget', 'stops automatically']);
-      assert.deepEqual(marks.at(-1), ['Hands-on actions only a person can do (sign-ins, keys, installs)', 'only you can']);
+      assert.deepEqual(marks.at(-1), ['Hands-on actions only a person can do (sign-ins, keys, admin rights)', 'only you can']);
       assert.deepEqual(marks[0], ['Work outside the agreed scope', 'team is told to wait']);
       assert.match(await text(page, '.aw-held'), /merges are only blocked if your main branch is protected on GitHub/);
       const told = await page.$eval('.aw-mk.told', (e) => getComputedStyle(e).backgroundColor);

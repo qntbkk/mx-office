@@ -38,7 +38,7 @@ test('FYI escalations show as info rows, not counted; needs-human ones are ordin
   assert.equal(isRedNeed(items[1]), false);
 });
 
-test('a hands-on proposal becomes human-action and waits for the PM at every level; a plain task is still auto at level 4', () => {
+test('a hands-on proposal becomes human-action and waits for the PM; one the level lets the team take is the team\'s; a plain task is still auto at level 4', () => {
   assert.ok(DECISION_KINDS.includes('human-action'));
   for (const l of LEVELS) assert.equal(needsApproval(l, 'human-action'), true, `level ${l}`);
   for (const line of ['Merge PR #51 — it has sat four days', 'Run mxcli auth login on the build machine', 'Paste the Azure API key into .env', 'Install the JDK 21 on the machine', 'Restart the preview so the new theme loads', 'Allow the mxcli permission at the terminal']) {
@@ -53,8 +53,12 @@ test('a hands-on proposal becomes human-action and waits for the PM at every lev
     assert.equal(isHandsOn(line), false, line);
   }
   const parsed = parseStandup('### Proposals\n- Merge PR #51 — blocked four days\n- Add the approval email\n').proposals;
-  const cards = toProposals(parsed, '2026-10-13', 'lead-developer', 'Dev', 4);
-  assert.deepEqual(cards.map((c) => [c.kind, c.status]), [['human-action', 'pending'], ['task', 'auto']]);
+  // A merge is the PM's up to Delegated; at Autonomous the hands-on table lets the team merge after a recorded Lead review.
+  assert.deepEqual(toProposals(parsed, '2026-10-13', 'lead-developer', 'Dev', 3).map((c) => [c.kind, c.status]), [['human-action', 'pending'], ['task', 'auto']]);
+  assert.deepEqual(toProposals(parsed, '2026-10-13', 'lead-developer', 'Dev', 4).map((c) => [c.kind, c.status]), [['merge', 'auto'], ['task', 'auto']]);
+  // A sign-in stays the PM's at every level.
+  const signIn = parseStandup('### Proposals\n- Run mxcli auth login on the build machine\n').proposals;
+  for (const l of LEVELS) assert.deepEqual(toProposals(signIn, 'x', 'lead-developer', 'Dev', l).map((c) => [c.kind, c.status]), [['human-action', 'pending']], `level ${l}`);
 });
 
 test('with the Questions page merged: its row counts, the info rows (FYI, not on main) do not, and every row shows', () => {

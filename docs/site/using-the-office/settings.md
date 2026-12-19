@@ -13,7 +13,7 @@ The sections are down the left; pick one and the address follows (`&section=work
 | 🧍 **You** | [section=you](/lite?tab=settings&section=you) | The team-lead panel (shown or not, Chat or Terminal), how you're signed in |
 | 🤖 **Agents** | [section=workers](/lite?tab=settings&section=workers) | Default worker, worker limit, keep awake while agents work, 🔁 restart safely, workers whose PR merged, the prompts |
 | 👥 **Team** | [section=team](/lite?tab=settings&section=team) | This project's team settings (the table below, without Jeff and early drafts), and ▶ Resume project pacing |
-| ⚖️ **Jeff · Router** | [section=jeff](/lite?tab=settings&section=jeff) | *Waiting on you*, *When to escalate*, *Triage*, *Priority* |
+| ⚖️ **Jeff · Router** | [section=jeff](/lite?tab=settings&section=jeff) | *Waiting on you*, *When to escalate*, *Triage*, *Priority*, *Judgement model* and *Effort* |
 | 🔔 **Notifications** | [section=notify](/lite?tab=settings&section=notify) | Desktop notifications, phone alerts, Slack / Discord, Microsoft Teams |
 | 💰 **Budget** | [section=budget](/lite?tab=settings&section=budget) | This project's budget, alert threshold, auto-pause and level; the office's default threshold and local currency (FX) |
 | 🔌 **Connections** | [section=connections](/lite?tab=settings&section=connections) | Tokens, password, git & gh, phone access, folders, worktree cleanup (admins; also ☰ → 🔌 Connections) |
@@ -47,7 +47,8 @@ Under 👥 Team, ⚖️ Jeff · Router and 📄 Documents. Only admins can chang
 | **Daily standup** | Scheduled · time · time zone · days | **On, 09:00, Asia/Singapore, Mon–Fri** |
 | **Daily cost cap** | A dollar cap for each autonomy level | **Blank** (no cap) |
 | **Issues** | Dry run: record approvals without making GitHub issues | **Off** |
-| **Jeff · Router** | *Waiting on you* and *Triage*: Off · Shadow · On; *Priority*: Off · On; *When to escalate*: Only a real ask · His say-so | **Shadow, Shadow, On, Only a real ask** |
+| **Team decides** | The veto window in minutes, and *I'm away* (the team decides at once). Saved as you change them (audited), not by 💾 Save settings. See [Team decides, you may veto](../teams-and-agents/autonomy.md#team-decides-you-may-veto) | **30 min, not away** |
+| **Jeff · Router** | *Waiting on you* and *Triage*: Off · Shadow · On; *Priority*: Off · On; *When to escalate*: Only a real ask · His say-so; *Judgement model*: Haiku · Sonnet · Opus; *Effort*: low · medium · high · xhigh · max | **Shadow, Shadow, On, Only a real ask, Sonnet, high** |
 
 Under 🧍 **You**: **Show the team-lead panel**, *On (default)* or *Off*, and **Team-lead panel view**, *Chat (default)* or *Terminal*, the view the [team-lead panel](command-center.md#the-team-lead-panel) opens in. Anyone can change it, it applies at once (no 💾 Save), and it's kept in this browser only.
 
@@ -62,7 +63,7 @@ Under 🧍 **You**: **Show the team-lead panel**, *On (default)* or *Off*, and *
 - **Daily standup**: see [Standup](standup.md).
 - **Daily cost cap**: one cap per autonomy level, for this project. Only the cap for the current level counts. When it's spent, hiring stops on this project until midnight (in the standup's time zone). See [Models and costs](../teams-and-agents/models-and-costs.md).
 - **Dry run**: approved proposals are recorded, but no GitHub issue is made. Good for trying the office out. `AGENT_OFFICE_TEAMS_DRY_RUN=1` turns it on for the whole office.
-- **Jeff · Router**: *Waiting on you* (when an agent ends its turn: is it waiting on you? On: he escalates it if it didn't), *Triage* (which team is a new issue for? On: he labels unlabelled issues he's sure about), and *Priority* (how soon should you resolve each escalation? On: your escalations are listed in his order, #1 first). *When to escalate* says what it takes for *Waiting on you* to raise one: by default his verdict *and* a real ask at the end of the agent's message, or his verdict alone. See [Jeff · Router](../automation/jeff-router.md#when-he-escalates).
+- **Jeff · Router**: *Waiting on you* (when an agent ends its turn: is it waiting on you? On: he escalates it if it didn't), *Triage* (which team is a new issue for? On: he labels unlabelled issues he's sure about), and *Priority* (how soon should you resolve each escalation? On: your escalations are listed in his order, #1 first). *When to escalate* says what it takes for *Waiting on you* to raise one: by default his verdict *and* a real ask at the end of the agent's message, or his verdict alone. See [Jeff · Router](../automation/jeff-router.md#when-he-escalates). *Judgement model* and *Effort* are his second look's: before he raises an ask, that model reads it with the project's context and acts only when it is at least 85% sure it's a new one (see [The second look](../automation/jeff-router.md#the-second-look-sonnet-with-the-projects-context)).
 
 All fields with their exact names and limits: [Settings reference](../reference/settings-reference.md).
 

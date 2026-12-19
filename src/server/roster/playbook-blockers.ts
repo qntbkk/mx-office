@@ -9,17 +9,24 @@
 // (trigger needs-human) straight away, and the Coordinator's pages go to main in a docs PR daily.
 
 import { managerOf, type Coverage } from '../../shared/roster/coverage.js';
+import type { AutonomyLevel } from '../../shared/roster/autonomy.js';
+import { handsOnWords, TEAM_ACTION_FYI, teamActions } from '../../shared/roster/hands-on.js';
 import type { RoleId } from '../../shared/roster/roles.js';
 import { teamLabel } from '../../shared/roster/card-team.js';
 
 export const BLOCKER_HEADING = '## Blockers only the Project Manager can clear';
 
 export const BLOCKER_SWEEP =
-  "- **Blocker sweep.** At every standup, and at least once a day while you are working, go through the build plan's pending decisions and rows whose state starts with `blocked`, PROJECT.md's open questions, the BRD's `openQuestions` that are RAISED or UNRAISED, `analysis/sme-questions.md`, every Lead's latest `AWAITING-PM` line, `.claude/.gate-advisories` and the open pull requests. Anything only the Project Manager or the client can resolve (a decision, a named owner, an access, a stale pull request) that has blocked work for more than a day must be raised with `office-workers escalate` (trigger `blocked`), with the options and your recommendation. Don't just work around it silently: stubs or workarounds only once the Project Manager has said so. An ask that needs a person's hands is raised straight away, without waiting a day.";
+  "- **Blocker sweep.** At every standup, and at least once a day while you are working, go through the build plan's pending decisions and rows whose state starts with `blocked`, PROJECT.md's open questions, the BRD's `openQuestions` that are RAISED or UNRAISED, `analysis/sme-questions.md`, every Lead's latest `AWAITING-PM` line, `.claude/.gate-advisories` and the open pull requests. Anything only the Project Manager or the client can resolve (a decision, a named owner, an access, a stale pull request) that has blocked work for more than a day must be raised with `office-workers escalate` (trigger `blocked`, the title starting `PM only:` so the office never files it as team decides), with the options and your recommendation. Don't just work around it silently: stubs or workarounds only once the Project Manager has said so. An ask that needs a person's hands is raised straight away, without waiting a day.";
 
-/** Hands-on asks (S1 of the surface-asks work): only a person can do them, so they're escalations, never task proposals. */
-export const HANDS_ON =
-  "- **Hands-on asks go to `escalate`, never a proposal.** Merging a pull request, signing in (`mxcli auth login`, `gh auth login`), pasting a key or secret, installing a tool, allowing something at the terminal, restarting a preview: only a person can do these. Raise each batch with `office-workers escalate --trigger needs-human` (never as a `task` proposal, which an autonomous level would approve with nobody doing it).";
+/**
+ * Hands-on asks (S1 of the surface-asks work): what only a person can do at `level` is an escalation, never a
+ * task proposal; what the hands-on table lets the team take itself at `level` is done and posted as FYI.
+ */
+export function handsOnLine(level: AutonomyLevel): string {
+  const team = teamActions(level).length ? ` At this level the team takes these itself, without asking: ${handsOnWords(level, 'team')}; post each as FYI once done (${TEAM_ACTION_FYI}).` : '';
+  return `- **Hands-on asks go to \`escalate\`, never a proposal.** Only a person can do these at this level: ${handsOnWords(level)}. Raise each batch with \`office-workers escalate --trigger needs-human\` (never as a \`task\` proposal, which an autonomous level would approve with nobody doing it).${team}`;
+}
 
 /** Whoever covers Management: an ask in a reply is an escalation too, and only escalated items are "Blocked on you". */
 export const REPLY_ASKS =
@@ -36,10 +43,10 @@ export function workaroundLine(isManager: boolean, lead: string): string {
   return `- **Working around a blocker?** If you build on a stub, skip a test or work around an open pull request or a missing decision, say so in your handoff and your journal (what is blocked, since when, what you did instead), ${tell}. Never leave it only in a row's state or a test's notes.`;
 }
 
-/** The section for `roleId`: the sweep for whoever covers Management, the workaround line for every Lead. */
-export function blockerLines(roleId: RoleId, c: Coverage | undefined, names: Partial<Record<RoleId, string>>): string[] {
+/** The section for `roleId` at autonomy `level`: the sweep for whoever covers Management, the workaround line for every Lead. */
+export function blockerLines(roleId: RoleId, c: Coverage | undefined, names: Partial<Record<RoleId, string>>, level: AutonomyLevel): string[] {
   const manager = c ? managerOf(c) : 'pm';
   const isManager = roleId === manager;
   const lead = names[manager] ?? (manager === 'pm' ? 'the Project Coordinator' : 'the lead who covers Management');
-  return [BLOCKER_HEADING, ...(isManager ? [BLOCKER_SWEEP, REPLY_ASKS, BLOCKED_ON_YOU, DOCS_PR] : []), HANDS_ON, ...(roleId !== 'pm' ? [workaroundLine(isManager, lead)] : []), ''];
+  return [BLOCKER_HEADING, ...(isManager ? [BLOCKER_SWEEP, REPLY_ASKS, BLOCKED_ON_YOU, DOCS_PR] : []), handsOnLine(level), ...(roleId !== 'pm' ? [workaroundLine(isManager, lead)] : []), ''];
 }

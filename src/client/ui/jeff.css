@@ -6,6 +6,12 @@
 .jf-pill.jev { background: var(--good); color: var(--on-fill); }
 .jf-pill.haiku { background: var(--warn); color: var(--on-warn); }
 .jf-pill.unavailable { background: var(--card); color: var(--muted); }
+/* His judgement model runs: the pill names it, whatever answers the first look. */
+.jf-pill.judging { background: var(--info-soft); color: var(--ink); text-transform: none; }
+
+/* The Router card's model line: models, cost, and an admin's model picker. */
+.jf-model { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0; padding: 8px 12px; border-top: 2px solid var(--line); font-size: 12px; font-weight: 700; color: var(--muted); }
+.jf-model-facts { min-width: 0; overflow-wrap: anywhere; }
 
 .jf-h { align-items: center; }
 .jf-who { display: flex; align-items: center; gap: 10px; min-width: 0; }

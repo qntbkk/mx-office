@@ -1,6 +1,6 @@
 // The team settings: the autonomy level (what needs the Project Manager), how long a Lead may sit idle before
 // it's benched, the review nudge, the standup's schedule, a daily cost cap per autonomy level, and a dry
-// run for issues, and Jeff the Router's two modes and his escalation priority sort.
+// run for issues, and Jeff the Router's two modes, his escalation priority sort and his judgement model.
 // Only the Project Manager (an admin) can save them; everyone else sees them read-only.
 
 import { AUTONOMY, DECISION_LABEL, REVIEW_POLICY, type AutonomyLevel } from '../../../shared/roster/autonomy';
@@ -8,6 +8,7 @@ import { DEFAULT_BY_STAGE, type RosterSettings, type RosterView } from '../../..
 import { DEFAULT_JEFF, JEFF_MODES, JEFF_WAITING_POLICIES, type JeffMode, type JeffPriorityMode, type JeffWaitingPolicy } from '../../../shared/judge';
 import { h } from '../dom';
 import { JEFF_MODE_LABEL, jeffPortrait } from '../jeff';
+import { jeffModelSelects } from '../jeff-model';
 import { act } from './api';
 import { consoleViewSetting } from '../pm/chat/setting';
 import { pacingSection } from '../project-run';
@@ -78,6 +79,8 @@ function allSettings(v: RosterView, redraw: (v: RosterView) => void): HTMLElemen
   };
   s.jeff ??= { ...DEFAULT_JEFF };
   s.jeff.waitingLead ??= DEFAULT_JEFF.waitingLead;
+  s.jeff.model ??= DEFAULT_JEFF.model;
+  s.jeff.effort ??= DEFAULT_JEFF.effort;
   const mode = (label: string, kind: 'waiting' | 'triage' | 'waitingLead') => {
     const sel = h('select.ro-select', { disabled: off, 'aria-label': `Jeff: ${label}` }, ...JEFF_MODES.map((m) => h('option', { value: m, selected: s.jeff[kind] === m }, JEFF_MODE_LABEL[m])));
     sel.addEventListener('change', () => (s.jeff[kind] = sel.value as JeffMode));
@@ -150,6 +153,7 @@ function allSettings(v: RosterView, redraw: (v: RosterView) => void): HTMLElemen
     h('p.ro-row', {}, h('label.ro-jeff-mode', {}, h('b', {}, 'When to escalate'), policySel), ' Only a real ask: he raises it only when the end of its message asks you something (a question, a request or approval, an AWAITING-PM line); a progress report he thinks is waiting is logged as a disagreement. His say-so: his verdict alone is enough. He never raises what the agent already raised.'),
     h('p.ro-row', {}, mode('Triage', 'triage'), ' When a new issue appears: which team is it for? On: he labels unlabelled issues he’s sure about.'),
     h('p.ro-row', {}, h('label.ro-jeff-mode', {}, h('b', {}, 'Priority'), sortSel), ' When an escalation is raised: how soon should you resolve it? On: your escalations are listed in his order, #1 first.'),
+    h('p.ro-row', {}, ...jeffModelSelects(s.jeff, off), ' Before he raises an ask, a second look on this model reads it with the project’s context (open escalations and those answered in the last 6 hours, the autonomy level and what the team decides): only a new ask it is at least 85% sure of is raised, to you or, when the team could answer it at this level, to the member covering that team. Sonnet at high effort by default; Opus costs more, Haiku less (and ignores effort).'),
     pacingSection(v.floor, v.admin),
     // Yours alone, kept in this browser and applied at once (no 💾 Save): see ui/pm/chat/pref.ts.
     h('h4', {}, 'Your view (just you)'),

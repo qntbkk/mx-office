@@ -28,6 +28,7 @@ import { withoutArtifactLine } from '../../../shared/decisions/artifact';
 import type { DecisionCard } from '../../../shared/decisions/types';
 import { cardCounts, countsWords } from '../../../shared/decisions/words';
 import { cardExtras, fullText, fyiCard, genericCard, goneCard, handsOnCard, otherEscalations, permissionCard, type CardCtx } from './decision-card';
+import { teamDecidesCard } from '../pm/team-decides';
 import { decisionAct } from '../decisions/api';
 import { decisionCheck } from '../decisions/feed';
 import { stuckView } from '../stuck/feed';
@@ -266,9 +267,10 @@ export function needsCard(deps: NeedsCardDeps): NeedsCard {
       }
       const e = it.target.to === 'escalation' ? r?.escalations.find((x) => x.id === (it.target as { id: string }).id) : undefined;
       if (e && r && card && (card.gone || card.kind === 'hands-on' || card.kind === 'fyi')) {
-        const sig = JSON.stringify([e.status, r.admin, leadName, e.title, e.details, e.permission, cardSig]);
+        const sig = JSON.stringify([e.status, r.admin, leadName, e.title, e.details, e.permission, e.teamDecides, cardSig]);
         const had = drawn.get(it.key);
-        const make = card.permission ? permissionCard : card.gone ? goneCard : card.kind === 'hands-on' ? handsOnCard : fyiCard;
+        // The team decides it (ui/pm/team-decides.ts): a countdown and Veto / change instead of Noted.
+        const make = card.permission ? permissionCard : card.gone ? goneCard : card.kind === 'hands-on' ? handsOnCard : card.teamDecides ? (c: DecisionCard, x: CardCtx) => teamDecidesCard(c, x, e) : fyiCard;
         // The whole message, folded under the card's paragraph (shared/full-text.ts), from the escalation the page already has.
         const d = had?.sig === sig ? had : { sig, el: make({ ...card, ...withFull(card.detail, withoutArtifactLine(e.details)) }, ctx(r)) };
         keep.set(it.key, d);

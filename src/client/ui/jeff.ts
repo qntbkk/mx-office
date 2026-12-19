@@ -1,12 +1,15 @@
 // Jeff, the Router, in the 1D view: his portrait (the 2D view's pixel character, cropped to head and
-// shoulders), his status pill, and his section on the Analysis tab: per judgement its mode, how often
-// he agrees with the office's own rule, Jev vs Haiku, latency, agreement by day, and the latest
-// disagreements, so after a week the Project Manager can judge where to switch him to On. It asks
+// shoulders), his status pill (his judgement model: "Sonnet · high"), and his section on the Analysis tab:
+// which models he runs on and what he cost (with a model picker for an admin: jeff-model.ts), per judgement
+// its mode, how often he agrees with the office's own rule, Jev vs Haiku, latency, agreement by day, and the
+// latest disagreements, so after a week the Project Manager can judge where to switch him to On. It asks
 // GET /api/judge.
 
 import type { JeffMode, JeffStatus, JudgeKind, JudgeKindSummary, JudgeRow, JudgeSummary } from '../../shared/judge';
 import { JEFF_LOOK, standing } from '../pixel/chars';
 import { h, timeAgo } from './dom';
+import { firstLookWords, modelWords, routerLine } from './jeff-model';
+import { JEFF_MODEL_NAME } from '../../shared/judge';
 import './jeff.css';
 
 export const JEFF_MODE_LABEL: Record<JeffMode, string> = { off: 'Off', shadow: 'Shadow: watch, don’t act', on: 'On: act' };
@@ -20,8 +23,10 @@ const KIND_WHAT: Record<JudgeKind, string> = {
 const KIND_WORD: Record<JudgeKind, string> = { waiting: 'waiting', triage: 'triage', priority: 'priority' };
 export const STATUS_WORDS: Record<JeffStatus['state'], string> = { jev: 'Jev live', haiku: 'on Haiku', unavailable: 'unavailable' };
 
-/** What he's called right now: Jeff (Jev), or Jeff (on Haiku) on the fallback. */
-export const jeffName = (s?: JeffStatus) => (s?.state === 'haiku' ? 'Jeff (on Haiku)' : 'Jeff (Jev)');
+/** What he's called right now: by his judgement model (Jeff (Sonnet)); without one, Jeff (Jev), or Jeff (on Haiku) on the fallback. */
+export const jeffName = (s?: JeffStatus) => `Jeff (${jeffModelName(s)})`;
+/** The name in his brackets: Sonnet, Jev or "on Haiku". */
+export const jeffModelName = (s?: JeffStatus) => (s?.judging && s.model ? JEFF_MODEL_NAME[s.model] : s?.state === 'haiku' ? 'on Haiku' : 'Jev');
 
 /** His portrait: the 2D view's Jeff from the waist up, `size` CSS pixels tall, pixels kept square. */
 export function jeffPortrait(size = 32): HTMLCanvasElement {
@@ -31,8 +36,11 @@ export function jeffPortrait(size = 32): HTMLCanvasElement {
   return c;
 }
 
+/** His pill: the real judgement model ("Sonnet · high") while it can run, else where his first look answers from. */
 export function statusPill(s: JeffStatus): HTMLElement {
-  return h(`span.jf-pill.${s.state}`, { title: s.detail }, STATUS_WORDS[s.state]);
+  const second = s.judging && s.model ? modelWords(s.model, s.effort) : undefined;
+  const title = second ? `Second look: ${second}. First look: ${firstLookWords(s)}. ${s.detail}` : s.detail;
+  return h(`span.jf-pill.${s.state}${second ? '.judging' : ''}`, { title }, second ?? STATUS_WORDS[s.state]);
 }
 
 export async function fetchJudge(floor: string): Promise<JudgeSummary> {
@@ -66,6 +74,13 @@ function jeffBody(s: JudgeSummary): Node[] {
       h('div.jf-who', {}, jeffPortrait(36), h('div', {}, h('h3', {}, 'Jeff · Router'), h('span.jf-sub', {}, `${jeffName(s.status)} · the office’s quick judge`)), statusPill(s.status)),
       h('span.an-hint.jf-lead', {}, lead),
     ),
+    routerLine(s, (model) => {
+      // Saved: the pill and his name follow at once; the rest is the same.
+      const status = { ...s.status, model };
+      document.querySelector('#jeff .jf-pill')?.replaceWith(statusPill(status));
+      const sub = document.querySelector('#jeff .jf-sub');
+      if (sub) sub.textContent = `${jeffName(status)} · the office’s quick judge`;
+    }),
     h('div.jf-kinds', {}, ...s.kinds.map(kindCard)),
     disagreements.length
       ? h(
@@ -114,6 +129,8 @@ function kindCard(k: JudgeKindSummary): HTMLElement {
   );
 }
 
+const HELD_WORDS: Record<NonNullable<JudgeRow['held']>, string> = { 'no-ask': 'no real ask', duplicate: 'raised already', unsure: 'not sure enough' };
+
 function row(r: JudgeRow): HTMLElement {
   return h(
     'tr',
@@ -121,9 +138,9 @@ function row(r: JudgeRow): HTMLElement {
     h('td', { title: new Date(r.at).toLocaleString() }, timeAgo(r.at)),
     h('td', {}, KIND_LABEL[r.kind]),
     h('td.jf-subj', { title: r.text ?? '' }, r.subject),
-    h('td', { title: r.detail }, h('b', {}, r.jeff), r.held ? h('small', {}, r.held === 'no-ask' ? ' · held: no real ask' : ' · held: raised already') : null),
+    h('td', { title: r.second ? `${r.detail} · second look: ${r.second.ask}, ${Math.round(r.second.confidence * 100)}% sure${r.second.why ? `: ${r.second.why}` : ''}` : r.detail }, h('b', {}, r.jeff), r.held ? h('small', {}, ` · held: ${HELD_WORDS[r.held]}`) : r.second?.to ? h('small', {}, ` · → ${r.second.to}`) : null),
     h('td', {}, r.rule),
-    h('td', { title: r.model }, `${r.by === 'jev' ? 'Jev' : 'Haiku'} · ${r.ms} ms`),
+    h('td', { title: r.second ? `${r.model} + ${r.second.model}` : r.model }, `${r.by === 'jev' ? 'Jev' : 'Haiku'} · ${r.ms} ms${r.second ? ` + ${r.second.model.replace(/^claude-/, '')}` : ''}`),
   );
 }
 
@@ -146,7 +163,7 @@ export function jeffCard(floor: string): HTMLElement {
   const card = h(
     'article.ro-card.jf-card',
     { 'data-role': 'jeff' },
-    h('header.ro-card-h', {}, jeffPortrait(30), h('span.ro-who', {}, h('span.ro-name', {}, 'Jeff · Router (Jev)'), h('span.ro-title', {}, 'Staff · the office’s quick judge, not an agent')), pill),
+    h('header.ro-card-h', {}, jeffPortrait(30), h('span.ro-who', {}, h('span.ro-name', {}, 'Jeff · Router'), h('span.ro-title', {}, 'Staff · the office’s quick judge, not an agent')), pill),
     h('p.ro-subs', {}, 'Routes: what goes to you, and which team an issue goes to.'),
     facts,
     h('div.ro-actions', {}, h('a.btn.small', { href: `/lite?${new URLSearchParams({ tab: 'analysis', floor })}#jeff` }, '📊 His judgements')),
@@ -154,8 +171,8 @@ export function jeffCard(floor: string): HTMLElement {
   void fetchJudge(floor)
     .then((s) => {
       pill.replaceWith(statusPill(s.status));
-      card.querySelector('.ro-name')!.textContent = `Jeff · Router (${s.status.state === 'haiku' ? 'on Haiku' : 'Jev'})`;
-      facts.textContent = `${todayLine(s)} · ${s.kinds.map((k) => `${KIND_WORD[k.kind]}: ${MODE_CHIP[k.mode]}`).join(' · ')}`;
+      card.querySelector('.ro-name')!.textContent = `Jeff · Router (${jeffModelName(s.status)})`;
+      facts.textContent = `${todayLine(s)} · $${s.cost.today.toFixed(2)} today · ${s.kinds.map((k) => `${KIND_WORD[k.kind]}: ${MODE_CHIP[k.mode]}`).join(' · ')}`;
     })
     .catch(() => (facts.textContent = 'Couldn’t reach Jeff'));
   return card;

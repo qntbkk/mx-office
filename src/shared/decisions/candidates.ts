@@ -16,6 +16,7 @@ import { explicitIds, isJourneyId, refsFromTitle } from './ids.js';
 import { withoutArtifactLine } from './artifact.js';
 import type { DecisionCard, DecisionKind, DecisionSource } from './types.js';
 import { escalationKind } from './words.js';
+import { teamPending } from '../auto-decide.js';
 import { manualInPlay, signoffMeaning, signoffState } from '../gate-play.js';
 import { buildSummary, buildUnderWay } from '../build-progress.js';
 
@@ -27,7 +28,7 @@ export interface Candidate {
   kind: DecisionKind;
   /** Which source leads a card when several fold (lower first): a question, a toolkit sign-off (SIGNOFF_PRIO: its own dialog, never an escalation answer), then a decision escalation, a proposal, stuck, an ask, a PR check, an FYI. */
   prio: number;
-  body: Pick<DecisionCard, 'question' | 'evidence' | 'blocks' | 'owner' | 'notes'> & Partial<Pick<DecisionCard, 'detail' | 'tried' | 'options' | 'recommendation' | 'why' | 'escalation' | 'questionKey' | 'gone' | 'answered' | 'duplicates' | 'after' | 'permission' | 'artifact' | 'trigger' | 'marketplace'>> & { analyst?: string };
+  body: Pick<DecisionCard, 'question' | 'evidence' | 'blocks' | 'owner' | 'notes'> & Partial<Pick<DecisionCard, 'detail' | 'tried' | 'options' | 'recommendation' | 'why' | 'escalation' | 'questionKey' | 'gone' | 'answered' | 'duplicates' | 'after' | 'permission' | 'artifact' | 'trigger' | 'marketplace' | 'teamDecides'>> & { analyst?: string };
   /** A free-text test name it is about: other cards naming it are "possibly related", never merged. */
   mentions?: string;
 }
@@ -89,8 +90,10 @@ export function escalationCandidates(r: RosterView): Candidate[] {
     const fyi = fyiNow(e);
     const n = byJeff && !fyi ? rankOf(e) : undefined;
     const isLoud = e.urgency === 'urgent' || e.urgency === 'critical';
+    // The team decides it (shared/auto-decide.ts): an FYI with a countdown and Veto / change.
+    const team = fyi && teamPending(e) ? e.teamDecides! : undefined;
     const need: NeedItem = fyi
-      ? { key: `fyi-${e.id}`, kind: kind === 'fyi' ? 'fyi' : 'escalation', icon: kind === 'fyi' ? 'ℹ️' : '🚩', tag: 'FYI', text: `${e.by} escalated: ${e.title}`, since: e.at, level: kind === 'fyi' ? 'info' : 'warn', action: admin ? 'Answer' : 'View', target: { to: 'escalation', id: e.id } }
+      ? { key: `fyi-${e.id}`, kind: kind === 'fyi' ? 'fyi' : 'escalation', icon: kind === 'fyi' ? 'ℹ️' : '🚩', tag: 'FYI', text: team ? `${e.by}: ${team.mode === 'route' ? `asked ${team.to?.name ?? 'the team'}` : 'the team decides unless you veto'}: ${e.title}` : `${e.by} escalated: ${e.title}`, since: e.at, level: kind === 'fyi' ? 'info' : 'warn', action: admin ? 'Answer' : 'View', target: { to: 'escalation', id: e.id } }
       : { key: `esc-${e.id}`, kind: 'escalation', icon: '🚩', tag: e.urgency.toUpperCase(), text: `${e.by} escalated: ${e.title}`, since: e.at, level: isLoud ? 'block' : 'warn', action: admin ? 'Answer' : 'View', target: { to: 'escalation', id: e.id }, ...(n !== undefined && e.jeffRank ? { rank: { n, chip: rankChip(n), tip: rankTip(e.jeffRank, n) } } : {}) };
     const notes = [
       ...(filedAsFyi ? ['Filed as FYI, but it asks something: shown as a decision.'] : []),
@@ -120,6 +123,7 @@ export function escalationCandidates(r: RosterView): Candidate[] {
         ...(e.artifact ? { artifact: e.artifact } : {}),
         ...(e.trigger ? { trigger: e.trigger } : {}),
         ...(e.sourceGone ? { gone: e.sourceGone } : {}),
+        ...(team ? { teamDecides: { mode: team.mode, ...(team.until !== undefined ? { until: team.until } : {}), ...(team.minutes !== undefined ? { minutes: team.minutes } : {}), ...(team.to ? { to: team.to } : {}) }, after: team.mode === 'route' ? `${team.to?.name ?? 'Whoever covers Management'} answers ${e.by}; if they haven't when the window ends, it comes back to you. Veto / change takes it back for you to answer.` : `When the window ends, ${e.by} is told to go ahead with the recommendation. Veto / change before then makes it your decision; after, ${e.by} is told to undo or change it.` } : {}),
         ...(e.permission ? { permission: { command: e.permission.command, rule: e.permission.rule, ...(e.permission.suggested ? { suggested: e.permission.suggested } : {}), count: e.permission.count, who: e.permission.who ?? e.by, ...(e.permission.allowed ? { allowed: e.permission.allowed } : {}) }, after: e.permission.allowed ? `After you allowed it: ${e.by} is told to run it again. This card closes by itself once the office sees the command run; if Claude Code still denies it, the session may need a restart to read the rule.` : `Approving in the office doesn't change Claude Code's permission settings. Allow writes exactly this rule for ${e.by} on this project; the card stays open until the office sees the command run.` } : {}),
       },
     } satisfies Candidate;

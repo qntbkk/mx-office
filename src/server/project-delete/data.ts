@@ -16,6 +16,7 @@ const safe = (id: string) => id.replace(/[^A-Za-z0-9_.-]/g, '_');
 /** The office's per-project files and folders, relative to its data folder. */
 export const officeFiles = (floor: string): string[] => [
   `roster/${safe(floor)}.json`,
+  `auto-decide/${safe(floor)}.json`,
   `judge/${safe(floor)}.jsonl`,
   `chatter/${safe(floor)}.jsonl`,
   `chatter/${safe(floor)}.state.json`,

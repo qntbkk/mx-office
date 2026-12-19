@@ -10,6 +10,7 @@ import type { JeffRank } from './jeff-rank.js';
 import type { RoleId, TeamId } from './roles.js';
 import { refsFromTitle } from '../decisions/ids.js';
 import { artifactOf, type DecisionArtifact } from '../decisions/artifact.js';
+import type { TeamDecides } from '../auto-decide.js';
 
 /** How the Project Manager answered: free text, a yes, a no (with why), or "noted" for an FYI. */
 export type EscalationVerdict = 'reply' | 'approve' | 'reject' | 'dismiss';
@@ -124,6 +125,11 @@ export interface Escalation {
   permission?: EscalationPermission;
   /** Asks folded into this one instead of being filed again (roster/escalation-fold.ts): their keys, so a look doesn't fold them twice. */
   foldedKeys?: string[];
+  /**
+   * The team decides it at its level (shared/auto-decide.ts, server/auto-decide/): filed as FYI with a veto window,
+   * answered with its recommendation when the window ends unless the Project Manager vetoes.
+   */
+  teamDecides?: TeamDecides;
 }
 
 /** A permission denial's card: the command denied, the allow rule for exactly it, and what happened since. */
@@ -206,10 +212,11 @@ export function decisionReason(e: Pick<Escalation, 'options' | 'recommendation' 
 
 /**
  * Whether it is FYI now: an open one stored as FYI (before the office corrected that at raise time) is
- * read as a decision when it asks for one (decisionReason), without rewriting it. A resolved one keeps its flag.
+ * read as a decision when it asks for one (decisionReason), without rewriting it. A resolved one keeps its flag,
+ * and so does one the team decides (its recommendation goes ahead unless the Project Manager vetoes).
  */
-export const fyiNow = (e: Pick<Escalation, 'fyi' | 'status'> & Partial<Pick<Escalation, 'options' | 'recommendation' | 'title' | 'details' | 'refs' | 'fyiKept'>>) =>
-  e.fyi && (!!e.fyiKept || !(e.status === 'open' && decisionReason({ options: e.options ?? [], title: e.title ?? '', details: e.details ?? '', recommendation: e.recommendation, refs: e.refs })));
+export const fyiNow = (e: Pick<Escalation, 'fyi' | 'status'> & Partial<Pick<Escalation, 'options' | 'recommendation' | 'title' | 'details' | 'refs' | 'fyiKept' | 'teamDecides'>>) =>
+  e.fyi && (!!e.fyiKept || !!e.teamDecides || !(e.status === 'open' && decisionReason({ options: e.options ?? [], title: e.title ?? '', details: e.details ?? '', recommendation: e.recommendation, refs: e.refs })));
 
 /** Whether it should get the Project Manager's attention now: open, not FYI, urgent or critical. */
 export const isAlarming = (e: Pick<Escalation, 'status' | 'fyi' | 'urgency'>) => e.status === 'open' && !e.fyi && (e.urgency === 'urgent' || e.urgency === 'critical');

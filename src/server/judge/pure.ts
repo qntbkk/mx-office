@@ -21,6 +21,8 @@ export interface Verdict {
   model: string;
   answers: Answers;
   ms: number;
+  /** What it cost in dollars, when the office could price it (the Haiku fallback; Jev isn't priced). */
+  cost?: number;
 }
 
 export const JEV_URL = 'https://api.typesafe.ai/v1/systemone';

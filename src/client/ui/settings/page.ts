@@ -19,6 +19,7 @@ import { testingPart } from './testing';
 import { verificationPart } from './verification';
 import { stuckPart } from './stuck';
 import { autonomyPolicyPart } from './autonomy-policy';
+import { teamDecidesPart } from './team-decides';
 import { portfolioPart } from './portfolio';
 import { dangerPart } from '../project-delete/danger';
 import { teamServerPart } from '../team-server/settings';
@@ -42,7 +43,7 @@ const phoneAlerts = () =>
 export const SECTION_BUILDERS: Record<SettingsSectionId, (d: SettingsDeps) => Built> = {
   you: (d) => together(consoleSetting(), signedInSetting(d)),
   workers: (d) => workersSettings(d),
-  team: () => together(rosterPart('team'), autonomyPolicyPart()),
+  team: () => together(rosterPart('team'), teamDecidesPart(), autonomyPolicyPart()),
   jeff: () => rosterPart('jeff'),
   notify: (d) => together(desktopSetting(d), phoneAlerts(), webhookSetting(d), teamsCardsSetting()),
   budget: (d) => budgetPart(d),
