@@ -20,7 +20,7 @@ You can install these yourself first, or let the setup screen do most of it: eac
 | **Mendix Studio Pro** | Builds and checks the apps. New projects start on 11.12. | [Mendix Marketplace](https://marketplace.mendix.com/link/studiopro/) |
 | **mxcli** | How agents read and change Mendix models. | [mxcli releases](https://github.com/mendixlabs/mxcli/releases) |
 | **jq** | The toolkit's scripts read JSON with it. | `winget install jqlang.jq` |
-| PostgreSQL (optional) | Only for the **🌐 Live app**. Everything else works without it. | [postgresql.org](https://www.postgresql.org/download/windows/) |
+| PostgreSQL (optional) | Only for the **🌐 Live app** and the app instances agents start. Everything else works without it. The setup row logs in with the office's own password, not just the port. | [postgresql.org](https://www.postgresql.org/download/windows/) |
 
 You also need a GitHub account (or organization) for the projects, and a Mendix account for the Mendix token.
 

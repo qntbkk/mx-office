@@ -3,7 +3,7 @@
 // to make one, and the office's paths and worktree cleanup that sit on the same admin page.
 // Pure, no Node imports: the page and the server both use it.
 
-export const CREDENTIAL_IDS = ['github-agents', 'github-admin', 'mendix', 'anthropic', 'claude-gateway', 'jev', 'teams-webhook', 'web-push-key', 'password'] as const;
+export const CREDENTIAL_IDS = ['github-agents', 'github-admin', 'mendix', 'anthropic', 'claude-gateway', 'jev', 'teams-webhook', 'web-push-key', 'postgres', 'password'] as const;
 export type CredentialId = (typeof CREDENTIAL_IDS)[number];
 export const isCredentialId = (v: unknown): v is CredentialId => CREDENTIAL_IDS.includes(v as CredentialId);
 
@@ -231,6 +231,16 @@ export const CREDENTIAL_META: Record<CredentialId, CredentialMeta> = {
     scopes: [],
     how: [],
     testable: false,
+    hidden: true,
+  },
+  postgres: {
+    icon: '🐘',
+    label: 'PostgreSQL password (live apps)',
+    purpose: 'The password the office logs in to PostgreSQL with for the live apps and every app instance it starts for itself or its agents (server/pg-connection/). Saved from Connections → PostgreSQL (live apps), with the host and user; beats AGENT_OFFICE_LIVE_DB_PASSWORD and live-app.json.',
+    scopes: ['A superuser, or a role with CREATEDB and CREATEROLE (what mxcli run --ensure-db needs)'],
+    how: ['Fill in the host, user and password under PostgreSQL (live apps) and press Test login.'],
+    testable: false,
+    // Saved from the PostgreSQL (live apps) section (ui/pg-connection/), not a card of its own.
     hidden: true,
   },
   password: {

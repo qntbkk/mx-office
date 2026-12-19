@@ -51,6 +51,8 @@ export interface OfficeSettings {
   outcomesSince?: number;
   /** Where the agents' Claude Code gets its credentials (claude-auth/, shared/claude-auth.ts): the admin's choice and the gateway's address. */
   claudeAuth?: ClaudeAuthSetting;
+  /** 🐘 PostgreSQL (live apps) (pg-connection/): the host, port and user the live apps log in with; its password is the vault's `postgres`. */
+  liveDb?: { host?: string; port?: number; user?: string; at?: number; by?: string };
 }
 
 /** The GitHub variables as the office was started with them, before Connections laid its token over them. */

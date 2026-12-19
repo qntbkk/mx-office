@@ -1,6 +1,6 @@
 ---
 title: Connections
-description: The 🔌 Connections page - the agents' and admin GitHub tokens, the Mendix token, the Jev key and the office password in one place, encrypted, with a Test button each; git & gh; the office's folders; and the hourly worktree cleanup.
+description: The 🔌 Connections page - the agents' and admin GitHub tokens, the Mendix token, the Jev key, the live apps' PostgreSQL login and the office password in one place, encrypted, with a Test button each; git & gh; the office's folders; and the hourly worktree cleanup.
 weight: 2
 ---
 
@@ -42,6 +42,19 @@ A key and the base URL it belongs to are one set: **a key the office inherited w
 
 When Claude refuses the agents' credentials, the card shows ⛔ *Refused* and Needs you a red alert naming the source; see [Agents fail with "Invalid API key"](../troubleshooting/agents-and-github.md#agents-fail-with-invalid-api-key). The office's log says at start which source applies (names only), and the desktop app passes the environment's set on to the office only when **The office's environment** is chosen.
 
+## 🐘 PostgreSQL (live apps)
+
+The card after 🔑 Claude for agents is the login the office uses for PostgreSQL: the 🌐 Live app tab and every app instance the office starts for itself or its agents (`office-app start`, walkthroughs, microflow test runs) log in with it, and only with it. It has **host**, **port**, **user** and **password** fields, **Save and test**, **🧪 Test login** and **Forget saved**.
+
+- **The password** is kept encrypted with the other credentials (credential `postgres` in `credentials.json`) and never shown again: an empty field keeps the saved one. Host, port and user are office settings (`liveDb` in `office-settings.json`), none of it secret.
+- **The line under the title** says what the office logs in with now and where its password comes from: *saved here in Connections*, *AGENT_OFFICE_LIVE_DB_PASSWORD in the office's environment*, *live-app.json in the office's data folder* or *the built-in default (postgres)*. When `live-app.json` is there but can't be used (not valid JSON, not an object) the card says so; a UTF-8 byte order mark is fine.
+- **The order**: what is saved here beats `AGENT_OFFICE_LIVE_DB_*`, which beats `live-app.json`, which beats the default (`127.0.0.1:5432`, user `postgres`, password `postgres`). The office reads it again at every start, so a save counts at the next app start, with no restart.
+- **🧪 Test login** runs one `psql` login with the login in use now (the password only in psql's environment) and says whether it gets in and whether the role may create the apps' databases: a superuser, or `CREATEDB` and `CREATEROLE`, is what `mxcli run --ensure-db` needs. **Save and test** does the same straight after a save. The result is kept in the office's memory only (never in `credentials.json`: a short database password next to a plain fingerprint could be guessed back), with a keyed fingerprint of the login it tested, so a changed host, user or password shows as not tested; after an office restart the card shows *Not tested* until the next test. While the fields have unsaved changes **🧪 Test login** waits (it tests the login in use, not the fields): **Save and test** tries the new one, and what you typed stays in the fields if the office refuses the save.
+- **A save or a working Test login** also has the office re-test its [*The office can't log in to PostgreSQL* card](../using-the-office/needs-you.md#office-blockers), which closes once the login works.
+- Every save is in the audit log as `connections.change` (*Ana saved the live apps' PostgreSQL login: 127.0.0.1:5432 as postgres, with a new password*), never the password. Admins only, like the other credentials.
+
+A `PGPASSWORD`, `pgpass.conf` or `psql` on `PATH` of the machine never counts: the office passes its own password to every start. See [The office can't log in to PostgreSQL](../troubleshooting/live-app.md#the-office-cant-log-in-to-postgresql).
+
 ## 📱 Phone access
 
 Under **🧰 Setup**, the **📱 Phone access** card switches a private tunnel to the office on or off (Microsoft Dev Tunnels, or Cloudflare Tunnel with Cloudflare Access; a quick tunnel only behind a big warning), signs in with Microsoft or Cloudflare from the page, and shows the address with a QR code to scan with your phone. See [Phone access](phone-access.md).
@@ -58,7 +71,7 @@ Saved values go in `credentials.json` in the office's data folder (never in a re
 
 None of these protect a value from the **same** user's programs, and the agents run as that user: an agent can read and decrypt what is kept here. That is why the office has no office-only GitHub credential for the review status: on this machine it would be readable by the agents too. See [Branch protection](../integrations/branch-protection.md#why-theres-no-office-only-identity-for-the-status-yet) and [Trust and authority](../architecture/trust-and-authority.md#what-holds-against-an-agent).
 
-Values reach the office once, in the body of a save, and never go back to a browser, a log or the [audit log](../using-the-office/audit-log.md): the log records *GitHub token for agents replaced by Ana*, not the token. `credentials.json` also keeps, unencrypted, each value's masked tail, who saved it and when, and the last Test's result with a short one-way fingerprint of the value it tested.
+Values reach the office once, in the body of a save, and never go back to a browser, a log or the [audit log](../using-the-office/audit-log.md): the log records *GitHub token for agents replaced by Ana*, not the token. `credentials.json` also keeps, unencrypted, each value's masked tail, who saved it and when, and the last Test's result with a short one-way fingerprint of the value it tested (not for the PostgreSQL password, whose Test login stays in memory; **Forget saved** removes a credential's Test result too).
 
 ## The order the office looks in
 

@@ -25,6 +25,7 @@ import { autonomyPolicy, autonomyRecordView, noteAutonomyChange } from '../../ro
 import { startFirstTask } from '../../wizard/first-task.js';
 import { wizardOf } from '../../wizard/index.js';
 import { outsidePolicy } from '../../../shared/roster/autonomy-step.js';
+import { redactSecrets } from '../../../shared/secret-text.js';
 
 const ADMIN_ONLY = new Set(['settings', 'decide', 'rename', 'model', 'hire', 'bench', 'escalation', 'skill', 'subagent', 'subagent-decide', 'subagent-rename']);
 const DECISIONS = new Set<Decision>(['approve', 'reject', 'change']);
@@ -148,7 +149,8 @@ export const rosterRoutes = {
         case 'tell':
           // A question for the Coordinator from the console (or, with `to`, straight to another member from the docked chat): now or after its current turn, and its relays to busy Leads as picked.
           if (typeof body.prompt !== 'string') return send(res, 400, { error: 'Say what to ask' });
-          error = await roster.interrupts.tell(team, body.prompt, by, body.when === 'after' ? 'after' : 'now', cleanChoices(body.leads, 'ask'), owner, undefined, undefined, isRoleId(body.to) ? body.to : undefined);
+          // A password or token in it is taken out before it is stored or typed (shared/secret-text.ts).
+          error = await roster.interrupts.tell(team, redactSecrets(body.prompt).text, by, body.when === 'after' ? 'after' : 'now', cleanChoices(body.leads, 'ask'), owner, undefined, undefined, isRoleId(body.to) ? body.to : undefined);
           break;
         case 'nudge':
           // Needs you's Nudge: an idle member with an open task, told to carry on or escalate. A team still waiting for its

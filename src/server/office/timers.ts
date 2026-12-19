@@ -30,6 +30,7 @@ import { startTeamServer } from '../team-server/index.js';
 import { startCardSweep } from '../card-sweep/index.js';
 import { startMergeCheck } from '../merge-check/index.js';
 import { startExpertProof } from '../expert/index.js';
+import { startBlockers } from '../blockers/office.js';
 
 /** The office's own clocks: terminals re-sent to viewers who fell behind, the heartbeat, Studio mode's look at the Mendix floors, Teams notifications and keep-awake. Returns what stops them. */
 export function startTimers(ctx: Ctx): () => void {
@@ -116,6 +117,8 @@ export function startTimers(ctx: Ctx): () => void {
   const stopMergeCheck = startMergeCheck(ctx);
   // Expert projects: the session branch taken, auto-commits and background pushes (expert/).
   const stopExpert = startExpertProof(ctx);
+  // What only the Project Manager can fix and stops every agent (the office can't log in to PostgreSQL): re-tested by the office itself (blockers/).
+  const stopBlockers = startBlockers(ctx);
 
   return () => {
     stopRuns();
@@ -147,6 +150,7 @@ export function startTimers(ctx: Ctx): () => void {
     stopCardSweep();
     stopMergeCheck();
     stopExpert();
+    stopBlockers();
     clearInterval(heartbeat);
     clearInterval(resync);
   };

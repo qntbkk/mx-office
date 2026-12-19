@@ -1,6 +1,6 @@
 // First-run setup's prerequisite check (shared/first-run.ts says what each row is for): Node, Git and
 // Git Bash, gh and its sign-in, Claude Code and its sign-in, Studio Pro, mxcli, jq, the toolkit and the
-// Live app's PostgreSQL. It runs when the page asks (Re-check), never on a timer, and every program it
+// Live app's PostgreSQL (a real login with the office's own credential, not just a port that answers). It runs when the page asks (Re-check), never on a timer, and every program it
 // starts is started off the event loop (offloop/exec.ts). Claude Code is only ever asked its version:
 // whether it's signed in is read from where it keeps its sign-in (the file's there or not, never read)
 // and the environment, so no session starts and no API call is made. Everything it touches comes in
@@ -13,6 +13,9 @@ import path from 'node:path';
 import { PREREQ_IDS, PREREQ_META, nodeVersionOk, type PrereqId, type PrereqResult } from '../../shared/first-run.js';
 import { execFileOffP, type OffError } from '../offloop/exec.js';
 import { redactor } from '../wizard/admin-token.js';
+import type { DbPasswordSource } from '../liveapp/config.js';
+import { canMakeDatabases, MACHINE_IGNORED, sourceWords, testDbLogin, type DbLogin } from '../app-instance/db-diagnose.js';
+import type { DbConn } from '../app-instance/db.js';
 
 export interface Ran {
   code: number;
@@ -38,9 +41,11 @@ export interface CheckDeps {
   /** The folder jq is in, when the wizard found one. */
   jqDir(): string | undefined;
   toolkit(): { dir: string; problem?: string };
-  /** The Live app's PostgreSQL. */
-  db(): { host: string; port: number };
+  /** The Live app's PostgreSQL: where, and the office's login to it (liveAppConfig's, with where its password came from). */
+  db(): { host: string; port: number; user?: string; password?: string; source?: DbPasswordSource; fileProblem?: string };
   reach(host: string, port: number, ms: number): Promise<boolean>;
+  /** One login with the office's credential (app-instance/db-diagnose.ts); without it the row only knocks on the port. */
+  dbLogin?(db: DbConn): Promise<DbLogin>;
   /** Values to keep out of anything shown (the tokens the office holds). */
   secrets(): (string | undefined)[];
 }
@@ -202,9 +207,25 @@ const CHECKS: Record<PrereqId, Check> = {
     return t.problem ? { status: 'missing', text: t.problem, fix: 'Fix clones it, or pick its folder in the Toolkit step.', path: t.dir } : { status: 'ok', text: `At ${t.dir}`, path: t.dir };
   },
   async postgres(d) {
-    const { host, port } = d.db();
-    if (await d.reach(host, port, 1500)) return { status: 'ok', text: `Something answers on ${host}:${port}` };
-    return { status: 'missing', text: `Nothing answers on ${host}:${port}`, fix: 'Optional: install PostgreSQL for the Live app (user postgres), or point AGENT_OFFICE_LIVE_DB_HOST at one.' };
+    const db = d.db();
+    const { host, port } = db;
+    if (!(await d.reach(host, port, 1500))) return { status: 'missing', text: `Nothing answers on ${host}:${port}`, fix: 'Optional: install PostgreSQL for the Live app (user postgres), or point AGENT_OFFICE_LIVE_DB_HOST at one.' };
+    if (!d.dbLogin || db.user === undefined || db.password === undefined) return { status: 'ok', text: `Something answers on ${host}:${port}` };
+    // Something answering isn't the office being able to log in: the app starts need its own login to work (and to make databases).
+    const r = await d.dbLogin({ host, port, user: db.user, password: db.password });
+    const from = `the password is ${sourceWords(db.source)}${db.fileProblem ? ` (${db.fileProblem})` : ''}`;
+    const fix = `Set the office’s PostgreSQL login in 🔌 Connections › PostgreSQL (live apps) (a superuser, or a role with CREATEDB and CREATEROLE). ${MACHINE_IGNORED}.`;
+    if (canMakeDatabases(r)) return { status: 'ok', text: `The office logs in on ${host}:${port} as ${db.user}${r.state === 'ok' && r.superuser ? ' (superuser)' : ' (may create databases and roles)'}` };
+    switch (r.state) {
+      case 'ok':
+        return { status: 'warn', text: `The office logs in on ${host}:${port} as ${db.user}, but that role can’t create the apps’ databases and roles`, fix };
+      case 'refused':
+        return { status: 'warn', text: `PostgreSQL answers on ${host}:${port}, but the office can’t log in as ${db.user}: ${from}`, fix };
+      case 'no-psql':
+        return { status: 'warn', text: `PostgreSQL answers on ${host}:${port}; the office couldn’t test its login (no psql found)`, fix: 'Install PostgreSQL’s command-line tools with it (the office looks in its bin folder), then Re-check.' };
+      default:
+        return { status: 'warn', text: `PostgreSQL answers on ${host}:${port}, but the office’s login as ${db.user} failed (${r.said.slice(0, 160)}): ${from}`, fix };
+    }
   },
 };
 
@@ -226,6 +247,6 @@ export async function checkOne(d: CheckDeps, id: PrereqId): Promise<PrereqResult
 }
 
 /** The real machine's deps, from the office's own settings and the wizard's detection. */
-export function machineDeps(o: Omit<CheckDeps, 'platform' | 'env' | 'home' | 'nodeVersion' | 'find' | 'run' | 'exists' | 'reach'>): CheckDeps {
-  return { platform: process.platform, env: process.env, home: os.homedir(), nodeVersion: process.versions.node, find: (c) => findOnPath(c), run: (f, a) => runOff(f, a), exists, reach: reachable, ...o };
+export function machineDeps(o: Omit<CheckDeps, 'platform' | 'env' | 'home' | 'nodeVersion' | 'find' | 'run' | 'exists' | 'reach' | 'dbLogin'>): CheckDeps {
+  return { platform: process.platform, env: process.env, home: os.homedir(), nodeVersion: process.versions.node, find: (c) => findOnPath(c), run: (f, a) => runOff(f, a), exists, reach: reachable, dbLogin: (db) => testDbLogin(db), ...o };
 }

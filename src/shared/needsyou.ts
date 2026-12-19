@@ -31,6 +31,8 @@ import type { DesignNeedView } from './design/views.js';
 import type { ClaudeAuthView } from './claude-auth.js';
 import { claudeAuthNeeds } from './decisions/claude-auth.js';
 import { marketplaceCandidates } from './decisions/marketplace.js';
+import { blockerCandidates } from './decisions/blocker.js';
+import type { BlockersView } from './blockers.js';
 import type { MarketplaceView } from './marketplace.js';
 import type { BrainAct, BrainChangeView } from './portfolios.js';
 import { liveNeeds } from './liveapp/status.js';
@@ -71,7 +73,7 @@ export type NeedTarget =
   /** 🔑 Claude for agents (server/claude-auth/, ui/claude-auth/): keep the environment's key, use the agents' Claude login, restart the agents Claude refused, or how to fix it. */
   | { to: 'claude-auth'; act: 'keep' | 'login' | 'restart' | 'help' };
 
-export type NeedKind = 'asking' | 'finished' | 'lost' | 'escalation' | 'approval' | 'idle' | 'paused' | 'pr' | 'setup' | 'live' | 'floor' | 'audit' | 'studio' | 'incident' | 'budget' | 'stuck' | 'questions' | 'fyi' | 'brain' | 'design' | 'marketplace' | 'claude' | 'delivery' | AskKind;
+export type NeedKind = 'asking' | 'finished' | 'lost' | 'escalation' | 'approval' | 'idle' | 'paused' | 'pr' | 'setup' | 'live' | 'floor' | 'audit' | 'studio' | 'incident' | 'budget' | 'stuck' | 'questions' | 'fyi' | 'brain' | 'design' | 'marketplace' | 'claude' | 'blocker' | 'delivery' | AskKind;
 
 /** How long a team member sits idle with an open task (nothing escalated) before Needs you says so. */
 export const IDLE_TASK_MS = 10 * 60_000;
@@ -162,6 +164,8 @@ export interface NeedsInput {
   marketplace?: MarketplaceView;
   /** Where the agents' Claude credentials come from (server/claude-auth/): its office-wide alert and one-time decision. */
   claude?: ClaudeAuthView;
+  /** The project's office-owned blockers (server/blockers/): one card each, e.g. the office can't log in to PostgreSQL. */
+  blockers?: BlockersView;
   /** Now (ms), for how long someone has been idle: Date.now() unless a test says. */
   now?: number;
 }
@@ -193,6 +197,8 @@ export function collectDecisions(i: NeedsInput): { cards: DecisionCard[]; needs:
   }
   // Claude rejected the agents' credentials (red: no agent can work), or a key from the office's environment nobody confirmed (server/claude-auth/).
   out.push(...claudeAuthNeeds(i.claude));
+  // What only you can fix and stops every agent the same way (server/blockers/): one card, closed by the office's own test.
+  for (const c of blockerCandidates(i.blockers, i.floor)) put(c);
   // Open sev1 and sev2 incidents on this floor or the whole office, the worst and then the oldest first.
   const incidents = (i.incidents ?? []).filter((x) => needsAttention(x) && (!x.floors.length || (!!i.floor && x.floors.includes(i.floor))));
   for (const x of [...incidents].sort((a, b) => a.severity.localeCompare(b.severity) || a.detectedAt - b.detectedAt)) {

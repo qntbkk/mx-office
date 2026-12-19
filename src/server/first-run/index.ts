@@ -162,7 +162,10 @@ export function prereqDeps(ctx: Ctx): CheckDeps {
       const dir = toolkitDirState().dir;
       return { dir: tildify(dir), problem: toolkitProblem(dir) };
     },
-    db: () => liveAppConfig(ctx.cfg.dataDir).db,
+    db: () => {
+      const c = liveAppConfig(ctx.cfg.dataDir);
+      return { ...c.db, source: c.dbSource, fileProblem: c.fileProblem };
+    },
     secrets: () => [credential('github-agents'), credential('github-admin'), credential('anthropic'), process.env.GH_TOKEN, process.env.GITHUB_TOKEN],
   });
   // The Claude sign-in row looks at what the agents get (claude-auth/): an inherited key only when Connections pass it on.

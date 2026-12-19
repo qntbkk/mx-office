@@ -154,6 +154,7 @@ const ROW_TAG: Record<NeedKind, string> = {
   design: 'Design system',
   marketplace: 'Marketplace',
   claude: 'Claude sign-in',
+  blocker: 'Office blocker',
   delivery: 'Needs intervention',
 };
 

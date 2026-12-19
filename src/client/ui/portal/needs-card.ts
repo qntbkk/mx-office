@@ -35,6 +35,8 @@ import { dispatchNotices } from '../dispatch/card';
 import { followNotices } from '../followthrough/card';
 import { duplicatesCard } from './duplicates-card';
 import { marketplaceCard } from '../marketplace/card';
+import { blockerCard } from '../blockers/card';
+import { credentialCard } from '../pg-connection/guard';
 import { foldAt } from '../../../shared/needs-order';
 
 export interface NeedsCardDeps {
@@ -264,13 +266,23 @@ export function needsCard(deps: NeedsCardDeps): NeedsCard {
         nodes.push(d.el);
         continue;
       }
+      // An office-owned blocker (ui/blockers/card.ts): Re-check now, Set it in Connections.
+      if (card?.blocker) {
+        const sig = JSON.stringify(['blk', !!r?.admin || !!s.roster?.admin, card.blocker]);
+        const had = drawn.get(it.key);
+        const d = had?.sig === sig ? had : { sig, el: blockerCard(card, ctx(r)) };
+        keep.set(it.key, d);
+        nodes.push(d.el);
+        continue;
+      }
       const e = it.target.to === 'escalation' ? r?.escalations.find((x) => x.id === (it.target as { id: string }).id) : undefined;
       if (e && r && card && (card.gone || card.kind === 'hands-on' || card.kind === 'fyi')) {
         const sig = JSON.stringify([e.status, r.admin, leadName, e.title, e.details, e.permission, cardSig]);
         const had = drawn.get(it.key);
         const make = card.permission ? permissionCard : card.gone ? goneCard : card.kind === 'hands-on' ? handsOnCard : fyiCard;
         // The whole message, folded under the card's paragraph (shared/full-text.ts), from the escalation the page already has.
-        const d = had?.sig === sig ? had : { sig, el: make({ ...card, ...withFull(card.detail, withoutArtifactLine(e.details)) }, ctx(r)) };
+        // A reply that looks like a password gets a warning; a credential card a Set it in Connections button (ui/pg-connection/guard.ts).
+        const d = had?.sig === sig ? had : { sig, el: credentialCard(make({ ...card, ...withFull(card.detail, withoutArtifactLine(e.details)) }, ctx(r)), `${e.title}\n${e.details}`, r.admin) };
         keep.set(it.key, d);
         nodes.push(d.el);
         continue;
@@ -280,7 +292,7 @@ export function needsCard(deps: NeedsCardDeps): NeedsCard {
         // "18m ago" moves on by itself: the line is brought up to date in place, so the card (your pick, what you typed) stays.
         const sig = JSON.stringify([e.status, r.admin, leadName, e.title, e.options, e.recommendation, e.details, e.urgency, e.trigger, cardSig]);
         const had = drawn.get(it.key);
-        const d = had?.sig === sig ? had : { sig, el: escCard(e, r, m, card, card ? ctx(r) : undefined) };
+        const d = had?.sig === sig ? had : { sig, el: credentialCard(escCard(e, r, m, card, card ? ctx(r) : undefined), `${e.title}\n${e.details}`, r.admin) };
         const meta = d.el.querySelector<HTMLElement>('.pt-esc-by');
         if (meta && meta.textContent !== m.meta) meta.textContent = m.meta;
         keep.set(it.key, d);

@@ -50,7 +50,11 @@ Pick mxcli's full path in 🔌 Connections › Folders › mxcli (or set `AGENT_
 
 ## The database can't be reached
 
-The live app uses the local PostgreSQL (`127.0.0.1:5432`, database `<project>_live`). Check the PostgreSQL service is running. Change the host, user or password with `AGENT_OFFICE_LIVE_DB_*`.
+The live app uses the local PostgreSQL (`127.0.0.1:5432`, database `<project>_live`). Check the PostgreSQL service is running. Change the host, port, user or password in 🔌 Connections › PostgreSQL (live apps) and press **🧪 Test login** (or use `AGENT_OFFICE_LIVE_DB_*` or `live-app.json`, which a login saved in Connections beats).
+
+## "The office can't log in to PostgreSQL"
+
+An app start (yours, the office's or an agent's) that fails at the database is tested with the office's own login, and the failure says where it tried, as whom and where the password came from (🔌 Connections › PostgreSQL (live apps), `AGENT_OFFICE_LIVE_DB_PASSWORD`, `live-app.json` or the built-in default `postgres`). Fix the password there: the office passes its own password to every start, so setting `PGPASSWORD`, writing a `pgpass.conf`, changing `PATH` or restarting the office changes nothing. When it says the default is used although `live-app.json` has the password, the file isn't valid JSON (the message and 🚀 First-run setup's PostgreSQL row say where); a byte order mark from Windows PowerShell is fine. Re-check on first-run setup's PostgreSQL row or with **🧪 Test login** in 🔌 Connections › PostgreSQL (live apps): both log in with the same password. While it fails, Needs you has one card of the office's own, *The office can't log in to PostgreSQL*, instead of an escalation from each agent: agents' app starts are refused at once and their escalations about it join it. Fix the login in Connections (**🔌 Set it in Connections** on the card); a save re-tests it, and so do **🔄 Re-check now** and the office's own timer (every three minutes). The card closes only when the office's test passes, and every agent it held back is told once. A start that was already building when you saved fails with the old login: it says the login changed meanwhile and to start again, and raises no new card. When the office can't test its login at all (no `psql` on its machine, PostgreSQL in a container), the failure keeps mxcli's own words with a note that the office couldn't test, and no card opens. Don't paste the password into a reply to an agent: the office takes it out anyway.
 
 ## It shows an old version
 

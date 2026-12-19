@@ -22,6 +22,7 @@ import { pathsView } from './paths.js';
 import { sweepView } from '../worktree-sweep/index.js';
 import type { Cipher } from './vault.js';
 import { wireTeamsWebhook } from './teams-webhook.js';
+import { installPgConnection } from '../pg-connection/index.js';
 
 /** Opens the vault at start (office/core.ts), before any worker starts, and puts the agents' token in the office's environment. */
 export function startConnections(dataDir: string, cipher?: Cipher) {
@@ -29,6 +30,8 @@ export function startConnections(dataDir: string, cipher?: Cipher) {
   applyAgentToken();
   // The Teams webhook URL lives here too (notify-teams moves it out of its own file once).
   wireTeamsWebhook();
+  // The live apps' PostgreSQL login saved here (pg-connection/) comes before the environment and live-app.json.
+  installPgConnection();
 }
 
 const label = (id: CredentialId) => CREDENTIAL_META[id].label;

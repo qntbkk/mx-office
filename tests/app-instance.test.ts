@@ -2,7 +2,9 @@
 // commit, with a stand-in for `mxcli run --local` (node runs the commit's `run` file, which prints mxcli's boot
 // phases, serves --app-port and answers with what it was given) and a stand-in for psql (nothing reaches a real
 // PostgreSQL). Each run gets a fresh database name, never the live app's; what earlier runs left is dropped
-// first; the password reaches mxcli as the live app gives it (an argument and PGPASSWORD) but never the log;
+// first; the password reaches mxcli as the live app gives it (an argument and PGPASSWORD; `@env:` and the
+// variable instead when mxcli reads that) but never the log; a start refused at the database says the office's
+// own login test, never mxcli's "set PGPASSWORD";
 // the workspace is in the office's work folder, never the project's, and is kept between runs (updated in
 // place to a new commit) so mxcli's build and bundle stay warm; stop() ends the process, drops the database
 // and frees the ports. A start waits while a live app builds, tries once more after a transient failure (the
@@ -25,7 +27,8 @@ import { portFree } from '../src/server/liveapp/ports.js';
 import { removeDir } from './support/cleanup.js';
 
 const PASSWORD = 'Sample-db-pw-42';
-// The stand-in for `mxcli run --local`. Control files in the commit: fail.txt (a build error), bundle-once.txt /
+// The stand-in for `mxcli run --local`. Control files in the commit: fail.txt (a build error), pgfail.txt (mxcli's
+// "no local PostgreSQL superuser" at the database), bundle-once.txt /
 // bundle-always.txt (mxcli's bundle limit), jetty-once.txt / jetty-always.txt (the runtime's port taken). It
 // counts its starts in .mxcli/tries, which isn't tracked: a kept workspace keeps it.
 const FAKE_MXCLI = `const fs = require('fs');
@@ -39,6 +42,7 @@ const fail = (...lines) => { for (const l of lines) console.log(l); process.exit
 console.log('connecting to postgres as ' + at('--db-user') + ' with ' + at('--db-password'));
 console.log('Ensuring database...');
 setTimeout(() => {
+  if (fs.existsSync('pgfail.txt')) return fail("Error: ensuring database: no local PostgreSQL superuser available to create the role/database (tried a direct 'psql -U postgres' connection over the cluster socket and TCP)", '  pass it: --db-admin-user postgres --db-admin-password <password> (or set PGPASSWORD).');
   if (fs.existsSync('fail.txt')) return fail('Starting mxbuild --serve...', 'Error: the build failed (sample)');
   console.log('Starting mxbuild --serve...');
   console.log('Building (first build is cold, ~10-15s)...');
@@ -48,7 +52,7 @@ setTimeout(() => {
     setTimeout(() => {
       console.log('  Web client bundled in 1.5s');
       if (fs.existsSync('jetty-always.txt') || once('jetty-once.txt', 'jetty-tried')) return fail("Caused by: com.mendix.m2ee.appcontainer.util.AdminRuntimeException: Runtime port '" + at('--app-port') + "' is already in use", 'com.mendix.m2ee.api.internal.AdminException: No Runtime Jetty server available. Please call update_appcontainer_configuration firstly.');
-      require('http').createServer((q, s) => s.end(JSON.stringify({ args: a, pg: process.env.PGPASSWORD === at('--db-password'), cwd: process.cwd(), tries }))).listen(Number(at('--app-port')), () => console.log('Runtime started; app serving at http://127.0.0.1:' + at('--app-port') + '/'));
+      require('http').createServer((q, s) => s.end(JSON.stringify({ args: a, pg: process.env.PGPASSWORD === at('--db-password'), envPw: !!process.env.PGPASSWORD && process.env.AGENT_OFFICE_INSTANCE_DB_PASSWORD === process.env.PGPASSWORD, cwd: process.cwd(), tries }))).listen(Number(at('--app-port')), () => console.log('Runtime started; app serving at http://127.0.0.1:' + at('--app-port') + '/'));
     }, 150);
   }, 80);
 }, 80);`;
@@ -64,7 +68,7 @@ const get = (port: number) =>
   });
 /** A folder with its links resolved: a process's own cwd is (on macOS the temporary folder /var/… is /private/var/…). */
 const real = (p: string) => realpathSync.native(p);
-const seenBy = async (port: number) => JSON.parse(await get(port)) as { args: string[]; pg: boolean; cwd: string; tries: number };
+const seenBy = async (port: number) => JSON.parse(await get(port)) as { args: string[]; pg: boolean; envPw: boolean; cwd: string; tries: number };
 
 function project(control: string[] = []) {
   const root = mkdtempSync(path.join(tmpdir(), 'app-inst-'));
@@ -93,7 +97,7 @@ function fakePsql(existing: string[] = []) {
 
 const cfg = { ...LIVE_APP_DEFAULTS, ports: { from: 8300, to: 8349 }, readyTimeoutMs: 30_000, db: { host: '127.0.0.1', port: 5432, user: 'mendix', password: PASSWORD } };
 const mxbuild = { pick: () => ({ skipped: [] }), supportsFlag: async () => false };
-const base = (p: ReturnType<typeof project>, psql: Psql, more: Partial<InstanceSpec> = {}): InstanceSpec => ({ floorId: 'demo', floorDir: p.repo, commit: p.sha, purpose: 'rec', dataDir: p.data, cfg, mxcli: process.execPath, psql, mxbuild, webClientTimeout: async () => false, ...more });
+const base = (p: ReturnType<typeof project>, psql: Psql, more: Partial<InstanceSpec> = {}): InstanceSpec => ({ floorId: 'demo', floorDir: p.repo, commit: p.sha, purpose: 'rec', dataDir: p.data, cfg, mxcli: process.execPath, psql, mxbuild, webClientTimeout: async () => false, dbPasswordEnv: async () => false, ...more });
 
 test('database names: a fresh one per run, of the project and purpose, never the live app’s', () => {
   const a = instanceDbName('Sample-App', 'rec');
@@ -401,5 +405,84 @@ test('workspaces nobody used for two weeks are removed; the others stay', async 
     assert.equal(existsSync(recent), true);
   } finally {
     removeDir(root);
+  }
+});
+
+test('a start refused at the database: the office tests its own login once and says so in its words, never mxcli’s PGPASSWORD hint; a database it couldn’t drop isn’t called dropped', { timeout: 60_000 }, async () => {
+  const p = project(['pgfail.txt']);
+  const sql: string[] = [];
+  // The office's password is refused: every psql fails as PostgreSQL says it.
+  const psql: Psql = async (q) => {
+    sql.push(q);
+    throw new Error('psql: FATAL:  password authentication failed for user "mendix"');
+  };
+  try {
+    const spec = base(p, psql, { cfg: { ...cfg, dbSource: 'default' as const, fileProblem: "live-app.json isn't valid JSON (at character 0) (in C:\\data): its settings are ignored" } });
+    await assert.rejects(startAppInstance(spec), (err: Error) => {
+      // What failed and the rule first, the details (the password's source, the server's words) last, so a cut never lands in the rule.
+      assert.match(err.message, /^The office can’t log in to PostgreSQL at 127\.0\.0\.1:5432 as mendix: the server refused it\. Only the Project Manager can fix it/);
+      assert.match(err.message, /PostgreSQL said: FATAL: {2}password authentication failed/);
+      assert.match(err.message, /The password is the built-in default, as nothing else is set \(live-app\.json isn't valid JSON \(at character 0\): its settings are ignored\)/);
+      assert.match(err.message, /PGPASSWORD, pgpass\.conf and PATH don’t count/);
+      assert.match(err.message, /Only the Project Manager can fix it, in 🔌 Connections › PostgreSQL/);
+      assert.doesNotMatch(err.message, /or set PGPASSWORD|no local PostgreSQL superuser/, 'mxcli’s hint is never passed on');
+      assert.ok(err.message.length <= 600, `fits an agent’s app record (${err.message.length})`);
+      assert.ok(!err.message.includes(PASSWORD));
+      return true;
+    });
+    assert.equal(sql.filter((q) => /rolsuper/.test(q)).length, 1, 'one test login, no more');
+    const log = readFileSync(`${instanceDir(p.data, 'demo', 'rec')}.log`, 'utf8');
+    assert.match(log, /the office's own login test: The office can’t log in/);
+    assert.match(log, /couldn't drop demo_rec_[a-z0-9]{6}: psql: FATAL/);
+    assert.match(log, /stopped; demo_rec_[a-z0-9]{6} left behind \(couldn't drop it\)/);
+    assert.doesNotMatch(log, /stopped; demo_rec_[a-z0-9]{6} dropped/);
+    assert.ok(!log.includes(PASSWORD));
+  } finally {
+    removeDir(p.root);
+  }
+});
+
+test('a login that works: a failure at the database keeps mxcli’s words; a build error never runs the login test', { timeout: 60_000 }, async () => {
+  const p = project(['pgfail.txt']);
+  const sql: string[] = [];
+  const psql: Psql = async (q) => {
+    sql.push(q);
+    return /rolsuper/.test(q) ? 't|t|t\n' : '';
+  };
+  try {
+    await assert.rejects(startAppInstance(base(p, psql)), (err: Error) => /^making a fresh database failed after \d+ s: the app didn't start: ensuring database: no local PostgreSQL superuser/.test(err.message));
+    assert.equal(sql.filter((q) => /rolsuper/.test(q)).length, 1);
+  } finally {
+    removeDir(p.root);
+  }
+  const q = project(['fail.txt']);
+  sql.length = 0;
+  try {
+    await assert.rejects(startAppInstance(base(q, psql)), (err: Error) => /^building the app failed/.test(err.message));
+    assert.equal(sql.filter((s) => /rolsuper/.test(s)).length, 0, 'nothing to do with the database: no login test');
+  } finally {
+    removeDir(q.root);
+  }
+});
+
+test('an mxcli that reads --db-password @env:NAME gets the password only in its environment, never on its command line', { timeout: 60_000 }, async () => {
+  const p = project();
+  const { psql } = fakePsql();
+  try {
+    const one = await startAppInstance(base(p, psql, { dbPasswordEnv: async () => true }));
+    try {
+      const seen = await seenBy(one.appPort);
+      assert.equal(seen.args[seen.args.indexOf('--db-password') + 1], '@env:AGENT_OFFICE_INSTANCE_DB_PASSWORD');
+      assert.ok(!seen.args.includes(PASSWORD), 'not on the command line');
+      assert.equal(seen.envPw, true, 'the variable holds the office’s password');
+      const log = readFileSync(one.logFile, 'utf8');
+      assert.match(log, /--db-password @env:AGENT_OFFICE_INSTANCE_DB_PASSWORD/);
+      assert.ok(!log.includes(PASSWORD));
+    } finally {
+      await one.stop();
+    }
+    assert.match(readFileSync(one.logFile, 'utf8'), /stopped; demo_rec_[a-z0-9]{6} dropped/);
+  } finally {
+    removeDir(p.root);
   }
 });

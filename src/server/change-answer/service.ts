@@ -29,6 +29,7 @@ import { citationRule } from '../roster/prompts.js';
 import { escalationLinks, questionLinks, type LinkSources } from './links.js';
 import { ChangeStore, type KeptOutcome } from './store.js';
 import { pendingFor, type PendingAnswers, type PendingEntry } from './pending.js';
+import { redactSecrets } from '../../shared/secret-text.js';
 
 export interface ChangeDeps {
   dataDir: string;
@@ -161,7 +162,8 @@ export class ChangeAnswer {
   async change(floorId: string, b: ChangeBody, o: { by: string; owner?: string }): Promise<ChangeResult> {
     await this.deps.dispatcher.ready(floorId);
     await this.store.get(floorId);
-    const text = typeof b.text === 'string' ? b.text.replace(/\r\n?/g, '\n').trim().slice(0, 4000) : '';
+    // A password or token in the new answer is taken out before it is stored or sent (shared/secret-text.ts).
+    const text = typeof b.text === 'string' ? redactSecrets(b.text.replace(/\r\n?/g, '\n').trim().slice(0, 4000)).text : '';
     const option = typeof b.option === 'string' && b.option.trim() ? b.option.trim() : undefined;
     const e = this.esc(floorId, b.decision);
     if (e) return this.changeEscalation(floorId, e, b, { text, option, by: o.by, owner: o.owner });

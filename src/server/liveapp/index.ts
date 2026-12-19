@@ -78,8 +78,17 @@ interface Extra {
   news?: ReadyNews;
 }
 
+/** How long a reading of the live apps' settings is used before it's read again (a changed password needs no restart). */
+const CFG_FRESH_MS = 2_000;
+
 export class LiveApps {
-  readonly cfg: LiveAppConfig;
+  private cfgRead: { at: number; cfg: LiveAppConfig } | undefined;
+  /** The live apps' settings (./config.ts), read again when asked a moment after the last reading: a database password saved in Connections or a fixed live-app.json is used by the next start, with no office restart. */
+  get cfg(): LiveAppConfig {
+    const now = Date.now();
+    if (!this.cfgRead || now - this.cfgRead.at > CFG_FRESH_MS) this.cfgRead = { at: now, cfg: liveAppConfig(this.ctx.cfg.dataDir) };
+    return this.cfgRead.cfg;
+  }
   private apps = new Map<string, LiveApp>();
   private extras = new Map<string, Extra>();
   /** Lets go of a deleted project's floor (office/forget.ts). */
@@ -108,7 +117,6 @@ export class LiveApps {
   readonly consoles: LiveConsoles;
 
   constructor(private ctx: Deps) {
-    this.cfg = liveAppConfig(ctx.cfg.dataDir);
     this.mxcli = resolveCommand(this.cfg.mxcli);
     this.liveDir = path.join(ctx.cfg.dataDir, 'live');
     this.units = new ModelUnits(path.join(this.liveDir, '.model-units'));
@@ -150,8 +158,12 @@ export class LiveApps {
   of(floor: Floor): LiveApp {
     let app = this.apps.get(floor.id);
     if (!app) {
+      const apps = this;
       app = new LiveApp({
-        cfg: this.cfg,
+        // Read at each use, never kept: the settings as they are now (see cfg).
+        get cfg() {
+          return apps.cfg;
+        },
         mxcli: this.mxcli,
         floorId: floor.id,
         floorDir: floor.dir,
