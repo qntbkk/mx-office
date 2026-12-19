@@ -3,12 +3,15 @@
 // branch on GitHub when it has one, gate-source.ts, else from the floor's folder): the stage verdicts
 // gate-check last wrote into index.html, Stage P worked out afresh from intake.md (a cheap check of
 // the same markers, so answering a question shows at once), and the register's decisions and open
-// questions. Nothing is run here; a file is read again only once it has changed.
+// questions. Nothing is run here; a file is read again only once it has changed. An agent's waiver the
+// Project Manager hasn't approved doesn't settle its stages here (server/stage-gate/, gate-play.ts holdWaivers).
 
 import { readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import type { SetupView } from '../../shared/wizard.js';
 import { decisions, stageVerdicts } from '../summary/project.js';
+import { holdWaivers } from '../../shared/gate-play.js';
+import { heldFor, heldModesFor } from '../stage-gate/held.js';
 import { unansweredQuestions } from './intake.js';
 import { openQuestions, registerField } from './register.js';
 
@@ -45,20 +48,22 @@ type Computed = Omit<SetupView, 'job' | 'checking' | 'checkedAt'>;
 
 /** The view from the floor's folder: the fallback when the project has no remote default branch. */
 export function setupView(dir: string): Computed {
-  const key = FILES.map((f) => stamp(path.join(dir, f))).join('|');
+  const held = heldFor(dir);
+  const modes = heldModesFor(dir);
+  const key = `${FILES.map((f) => stamp(path.join(dir, f))).join('|')}|${held.join(',')}|${modes.join(',')}`;
   const hit = cache.get(dir);
   if (hit?.key === key) return hit.view;
-  const view = compute((f) => read(path.join(dir, f)));
+  const view = compute((f) => read(path.join(dir, f)), held, modes);
   cache.set(dir, { key, view });
   return view;
 }
 
-/** The view from files read elsewhere (origin/<default>, gate-source.ts). */
-export function setupViewOf(files: Partial<Record<string, string>>): Computed {
-  return compute((f) => files[f]);
+/** The view from files read elsewhere (origin/<default>, gate-source.ts); `dir`: the floor's, for its held waivers. */
+export function setupViewOf(files: Partial<Record<string, string>>, dir?: string): Computed {
+  return compute((f) => files[f], heldFor(dir), heldModesFor(dir));
 }
 
-function compute(read: (file: string) => string | undefined): Computed {
+function compute(read: (file: string) => string | undefined, held: readonly string[] = [], modes: readonly string[] = []): Computed {
   const register = read('PROJECT.md');
   // Only a toolkit project has a decision register.
   if (!register || !/^##\s*Decisions/m.test(register)) return { show: false, stages: [], questions: [] };
@@ -67,7 +72,7 @@ function compute(read: (file: string) => string | undefined): Computed {
   // Assurance isn't a pipeline: no stages to walk through.
   if (/assurance/i.test(entry ?? '')) return { show: false, toolkit: true, entry, stages: [], questions: [] };
   const html = read('index.html');
-  const all = html ? stageVerdicts(html) : [];
+  const all = holdWaivers(html ? stageVerdicts(html) : [], held, modes);
   const verdicts = new Map(all.map((v) => [v.id, v]));
   const intake = read('intake.md');
   const unanswered = intake ? unansweredQuestions(intake) : undefined;

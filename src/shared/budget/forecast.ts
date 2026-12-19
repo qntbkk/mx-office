@@ -4,7 +4,7 @@
 // and never below what's already spent. Pure.
 
 import type { BudgetPlan, Forecast, StageId, StageVariance } from './types.js';
-import { STAGE_IDS, STAGE_TITLE } from './types.js';
+import { NO_STAGE_LABEL, STAGE_IDS, STAGE_TITLE } from './types.js';
 import { addDaysUtc } from './days.js';
 
 export const FACTOR_MIN = 0.5;
@@ -22,7 +22,7 @@ export function varianceOf(plan: BudgetPlan, actualByStage: Record<string, numbe
   return stages.map((stage) => {
     const p = r2(planned.get(stage) ?? 0);
     const a = r2(actualByStage[stage] ?? 0);
-    return { stage, label: stage === '—' ? 'No stage' : `Stage ${stage} · ${STAGE_TITLE[stage]}`, planned: p, actual: a, diff: r2(a - p), done: current !== '—' && order(stage) < order(current) };
+    return { stage, label: stage === '—' ? NO_STAGE_LABEL : `Stage ${stage} · ${STAGE_TITLE[stage]}`, planned: p, actual: a, diff: r2(a - p), done: current !== '—' && order(stage) < order(current) };
   });
 }
 

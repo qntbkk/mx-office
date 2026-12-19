@@ -159,9 +159,9 @@ export async function refreshStage(dir: string, now = Date.now()): Promise<Stage
         if (text !== undefined) files[f] = text;
       }
       // A stage the team CONFIRMED in the register counts as settled, on main as on its branches.
-      stage = registerStage(setupViewOf(files), files['PROJECT.md'], files['index.html']);
+      stage = registerStage(setupViewOf(files, dir), files['PROJECT.md'], files['index.html']);
       // Main lags the team: a later stage settled on its branches is the one in use (and said).
-      const ahead = await branchStage(dir, info, setupViewOf(files), stage, files['index.html'], now).catch(() => undefined);
+      const ahead = await branchStage(dir, info, setupViewOf(files, dir), stage, files['index.html'], now).catch(() => undefined);
       if (ahead) {
         cache.set(dir, { stage: ahead.stage, at: now, via: { main: ahead.main, branch: ahead.branch } });
         return ahead.stage;

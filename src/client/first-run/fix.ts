@@ -10,8 +10,12 @@ import { h, openModal, toast } from '../ui/dom';
 import './fix.css';
 import { setupApi } from './api';
 
-/** Opens the plan for `ids` ('all': Set up everything), from `opener`; `after` runs once the window closes on a run that did something. */
-export function openFix(ids: FixId[] | 'all', opener: HTMLElement | null, after: () => void) {
+/**
+ * Opens the plan for `ids` ('all': Set up everything), from `opener`; `after` runs once the window closes on a run that
+ * did something. `opener` can be a function that finds it again when the window closes, for a button its section may
+ * have drawn anew meanwhile (the project setup panel's machine check is redrawn as the board changes).
+ */
+export function openFix(ids: FixId[] | 'all', opener: HTMLElement | null | (() => HTMLElement | null | undefined), after: () => void) {
   const title = h('h2', { id: 'fx-title' }, ids === 'all' ? '⚡ Set up everything' : '🔧 Fix');
   const body = h('div.body.fx-body', {}, h('p.fx-note', {}, 'Asking the office what it would do…'));
   const el = h('div.modal.fx-modal', { role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'fx-title' }, h('header', {}, title), body);
@@ -23,7 +27,8 @@ export function openFix(ids: FixId[] | 'all', opener: HTMLElement | null, after:
     onClose: () => {
       ac.abort();
       if (ran) after();
-      if (opener?.isConnected) opener.focus();
+      const back = typeof opener === 'function' ? opener() : opener;
+      if (back?.isConnected) back.focus();
     },
   });
 

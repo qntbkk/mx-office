@@ -3,7 +3,7 @@
 // clock): store.ts saves it, index.ts feeds it, and the tests drive it directly.
 
 import type { AgentInfo, BreakdownRow, DayRollup, SpendRow, StageId } from '../../shared/budget/types.js';
-import { STAGE_IDS, STAGE_TITLE } from '../../shared/budget/types.js';
+import { NO_STAGE_LABEL, STAGE_IDS, STAGE_TITLE } from '../../shared/budget/types.js';
 import { roleWord } from '../../shared/roster/subagent-names.js';
 import { addTokens, worseFlag, type TokenSeen } from './tokens.js';
 
@@ -146,7 +146,7 @@ export interface Breakdowns {
 /** The Budget tab's tables: by stage (in pipeline order), role, agent (subagents under their Lead), model and the top issues/PRs. */
 export function breakdowns(d: LedgerData, topN = 10): Breakdowns {
   const total = totalOf(d);
-  const stage = rows(split(d, 'stage'), (k) => (k === '—' ? 'No stage' : `Stage ${k} · ${STAGE_TITLE[k as StageId] ?? k}`), total).sort((a, b) => STAGE_IDS.indexOf(a.key as StageId) - STAGE_IDS.indexOf(b.key as StageId));
+  const stage = rows(split(d, 'stage'), (k) => (k === '—' ? NO_STAGE_LABEL : `Stage ${k} · ${STAGE_TITLE[k as StageId] ?? k}`), total).sort((a, b) => STAGE_IDS.indexOf(a.key as StageId) - STAGE_IDS.indexOf(b.key as StageId));
   const agentName = (k: string) => d.agents[k]?.name ?? k;
   const flat = rows(split(d, 'agent'), agentName, total, (k) => {
     const a = d.agents[k];

@@ -33,6 +33,9 @@ import { projectShape } from '../budget/plan-source.js';
 import { securityPlaybookLines, type SecurityPolicy } from '../../shared/security.js';
 import { securityRole } from '../security-gate/playbook.js';
 import { runtimeLines } from '../agent-app/playbook.js';
+import { stageGateLines } from '../stage-gate/playbook.js';
+import { buildHoldLines } from '../build-hold/playbook.js';
+import { toolMemoryLines } from '../tool-memory/playbook.js';
 
 /** The lessons Playbook mx-spike-style projects already have; others get LESSONS_FALLBACK. */
 export const FIELD_LESSONS = '.ai-context/skills/mxcli-field-lessons/SKILL.md';
@@ -314,6 +317,9 @@ export function playbook(roleId: RoleId, ctx: PlaybookContext): string {
     ...deliverablesBrief(roleId, ctx.earlyDrafts ?? true, also, ctx.entry, !!ctx.toolkit && toolkitHas(ctx.toolkit.dir, PROCESS_MAP_SKILL)),
     ...(ctx.security && securityRole(roleId, also) ? securityPlaybookLines(ctx.security) : []),
     ...runtimeLines(roleId, also),
+    ...(ctx.toolkit ? stageGateLines(roleId, also, !!c && managerOf(c) === roleId) : []),
+    ...(ctx.toolkit ? buildHoldLines(roleId, also, !!c && managerOf(c) === roleId) : []),
+    ...toolMemoryLines(roleId),
     ...(ctx.maxSubagents && subs.length ? ['## Parallel work', `Run at most ${ctx.maxSubagents} subagent${ctx.maxSubagents === 1 ? '' : 's'} at once (the project's budget level). Wait for one to finish before dispatching another.`, ''] : []),
   ].join('\n');
 }

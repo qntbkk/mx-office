@@ -238,7 +238,7 @@ Click **Create project** (the primary button once the team card shows and an aut
 10. Refresh the gate dashboard (`gate-check.sh`).
 11. Commit and push: the scaffold and the app in one commit.
 12. Open the Discovery issue: *"Discovery: kickoff with the client (Stages P → 4)"*, with the approved brief in it: the goal, the roles, the scope, what is still ASSUMED, the open questions and the functional domains.
-13. Hire the project team: set the project's team shape, then hire its roles (or the ones you ticked under Customize), the roster's way (the same as **Hire** on the Team tab). A role already at work is not hired again.
+13. Hire the project team: first the project's [machine check](../integrations/toolkit.md#machine-check) (Java, Python 3, the Playwright browser, the PostgreSQL login, the toolkit's doctor.sh); a red row stops here with what to fix, and **Retry** runs it again. Then set the project's team shape, and hire its roles (or the ones you ticked under Customize), the roster's way (the same as **Hire** on the Team tab). A role already at work is not hired again.
 14. Queue the Discovery task for an agent (when you ticked it and whoever covers Analysis isn't on the team; otherwise that member already has it).
 
 Before anything is made, a new project's folder is checked against Studio Pro's path limit whenever a real Studio Pro will create the app (a test office with the real tools too): a folder path over 77 characters is refused with what to do, a shorter repository name or a shorter projects folder (for example `C:\mx-projects`, from **Add project › Change folder**), and *Nothing was created*.
@@ -334,7 +334,7 @@ The setup is a [workflow](../automation/workflows.md): it is saved after every s
 
 ## After the wizard
 
-The new project's Command Center shows a **🧰 Project setup** panel with the toolkit's stages **P** to **4**. Each one is ✅ PASS, ⏳ PENDING, ⚠️ FAIL, ↷ WAIVED or ✋ MANUAL, and a ✋ stage waits for your sign-off once the stages before it have passed. The panel goes away once Stage 4 (the build plan) is confirmed. For a larger app the team can propose at that gate to deliver Build in phases, which you approve or edit on Project Management › Roadmap ([Phased delivery](../using-the-office/phased-delivery.md)). See [The toolkit](../integrations/toolkit.md).
+The new project's Command Center shows a **🧰 Project setup** panel with the toolkit's stages **P** to **4**. Each one is ✅ PASS, ⏳ PENDING, ⚠️ FAIL, ↷ WAIVED or ✋ MANUAL, and a ✋ stage waits for your sign-off once the stages before it have passed. Its **🩺 Machine check** shows what the project's agents need on this computer, with **🔧 Fix** where first-run setup has one ([Machine check](../integrations/toolkit.md#machine-check)). The panel goes away once Stage 4 (the build plan) is confirmed. For a larger app the team can propose at that gate to deliver Build in phases, which you approve or edit on Project Management › Roadmap ([Phased delivery](../using-the-office/phased-delivery.md)). See [The toolkit](../integrations/toolkit.md).
 
 ![The project setup panel](../images/setup-panel.png)
 

@@ -4,7 +4,10 @@ import './setup-panel.css';
  * confirmed: the toolkit's stages from kickoff to build plan with their gate verdicts, what's next,
  * the questions still open, and a way back into the new-project wizard to change the answers. What
  * it shows comes from the project's files (server/wizard/setup.ts); 🔄 Re-check runs gate-check on
- * the office for fresh verdicts.
+ * the office for fresh verdicts, and the machine check (setup-machine.ts) with them. 🧰 Remembered tools
+ * (setup-tools.ts) lists what the office's agents installed, for every project to reuse. Once the setup is done (or on
+ * a project that isn't a toolkit one) a small panel keeps just those two, while they have something to say: the
+ * machine check still holds hiring and the Stage unknown card points at it, whatever stage the project is in.
  */
 import type { Net } from '../net';
 import { staleText, type SetupView } from '../../shared/wizard';
@@ -16,6 +19,8 @@ import { openWizard } from './wizard/open';
 import { deliverablesSummary } from './deliverables/summary';
 import { toolkitRow } from './toolkit/line';
 import { SetupCache } from './setup-cache';
+import { machineSection, recheckMachine } from './setup-machine';
+import { toolsSection } from './setup-tools';
 
 /** Asked again at most this often while nothing's happening; the board re-renders far more often than that. */
 const FRESH_MS = 15_000;
@@ -67,10 +72,26 @@ export async function renderSetup(el: HTMLElement, floor: string | undefined, de
     return;
   }
   if (st.gen !== gen || st.floor !== floor) return;
-  if (!v.show) return el.replaceChildren();
+  if (!v.show) return el.replaceChildren(afterSetup(floor, v));
   // While gate-check runs, look again until it's done.
   if (v.checking) st.timer = setTimeout(() => void renderSetup(el, floor, deps, true), CHECKING_MS);
   el.replaceChildren(panel(el, floor, v, deps));
+}
+
+/**
+ * The panel once the setup is done, or for a project that isn't a toolkit one: only 🩺 Machine check (while it has
+ * something red or a warning, a check runs, or the office can't tell a toolkit project's stage) and, on a toolkit
+ * project, 🧰 Remembered tools (once something is). Hidden by its CSS while both are.
+ */
+function afterSetup(floor: string, v: SetupView): HTMLElement {
+  const unknown = !!v.toolkit && !/assurance/i.test(v.entry ?? '') && (!v.stage?.stage || !!v.stage.check.error);
+  return h(
+    'section.setup-panel.setup-after',
+    { 'aria-label': 'Project setup' },
+    h('div.setup-head', {}, h('h3', {}, '🧰 Project setup')),
+    machineSection(floor, !!v.admin, { quiet: true, force: unknown }),
+    v.toolkit ? toolsSection(!!v.admin, true) : null,
+  );
 }
 
 /** Lets go of what's kept for `floor` (tests; a deleted project does it by itself). */
@@ -96,11 +117,12 @@ function stageFresh(v: SetupView): HTMLElement | null {
 }
 
 function panel(el: HTMLElement, floor: string, v: SetupView, deps: SetupPanelDeps): HTMLElement {
-  const recheck = h('button.btn', { type: 'button', disabled: v.checking, title: "Admins: runs the toolkit's gate-check.sh over this project (about a minute) so these verdicts are fresh" }, v.checking ? '⏳ Checking gates…' : '🔄 Re-check gates');
+  const recheck = h('button.btn', { type: 'button', disabled: v.checking, title: "Admins: runs the toolkit's gate-check.sh over this project (about a minute) so these verdicts are fresh, and the machine check with it" }, v.checking ? '⏳ Checking gates…' : '🔄 Re-check gates');
   recheck.addEventListener('click', async () => {
     recheck.disabled = true;
     recheck.textContent = '⏳ Checking gates…';
-    await wizardApi.recheck(floor).catch(() => undefined);
+    // The machine check too (setup-machine.ts): a gate-check that can't run is usually the machine.
+    await Promise.all([wizardApi.recheck(floor).catch(() => undefined), recheckMachine(floor).catch(() => undefined)]);
     void renderSetup(el, floor, deps, true);
   });
   const editAt = (page: number) => () => void openWizard({ net: deps.net, go: deps.go, ...(v.job ? { job: v.job, page } : { floor, page }) });
@@ -128,6 +150,8 @@ function panel(el: HTMLElement, floor: string, v: SetupView, deps: SetupPanelDep
     staleCheckout(v),
     stageFresh(v),
     toolkitRow(floor, () => void renderSetup(el, floor, deps, true)),
+    machineSection(floor, !!v.admin),
+    toolsSection(!!v.admin),
     h(
       'ol.setup-stages',
       {},
@@ -149,8 +173,8 @@ function panel(el: HTMLElement, floor: string, v: SetupView, deps: SetupPanelDep
         'p.setup-help',
         {},
         v.readFrom
-          ? `The stage verdicts above are read from ${v.readFrom}, the project's default branch on GitHub, not from whatever branch this project's folder is on. The office fetches it every minute and a half or so, and whenever it moves (a pull request merged) it runs the toolkit's gate-check.sh on it in a temporary checkout that it deletes afterwards, so the verdicts follow what has merged. Re-check gates runs that now. It never writes to or commits in the project's folder, changes answers or decisions, starts agents or pushes anything. Admins only, because it runs a script on the office's machine.`
-          : "The stage verdicts above come from the project's gate dashboard (index.html), which the toolkit's gate-check.sh writes whenever an agent runs it. Re-check gates runs gate-check.sh now, on the office's machine, over this project's checkout. It takes about a minute, rewrites index.html and the 'Current stage' line in PROJECT.md (left uncommitted, for the next commit), and the panel then shows the fresh verdicts. It doesn't change answers or decisions, start agents, or push anything. Admins only, because it runs a script and writes files in the project.",
+          ? `The stage verdicts above are read from ${v.readFrom}, the project's default branch on GitHub, not from whatever branch this project's folder is on. The office fetches it every minute and a half or so, and whenever it moves (a pull request merged) it runs the toolkit's gate-check.sh on it in a temporary checkout that it deletes afterwards, so the verdicts follow what has merged. Re-check gates runs that now. It never writes to or commits in the project's folder, changes answers or decisions, starts agents or pushes anything. It runs the machine check again too. Admins only, because it runs a script on the office's machine.`
+          : "The stage verdicts above come from the project's gate dashboard (index.html), which the toolkit's gate-check.sh writes whenever an agent runs it. Re-check gates runs gate-check.sh now, on the office's machine, over this project's checkout. It takes about a minute, rewrites index.html and the 'Current stage' line in PROJECT.md (left uncommitted, for the next commit), and the panel then shows the fresh verdicts. It doesn't change answers or decisions, start agents, or push anything. It runs the machine check again too. Admins only, because it runs a script and writes files in the project.",
       ),
     ),
     h('p.setup-foot', {}, `This panel goes away once Stage 4 (the build plan) is confirmed.${v.checkedAt ? ` Gates last checked by the office ${new Date(v.checkedAt).toLocaleTimeString()}.` : ''}`),

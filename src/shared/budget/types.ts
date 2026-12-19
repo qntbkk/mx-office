@@ -8,6 +8,12 @@ import type { StagePlanView } from './stage-warn.js';
 export type StageId = 'P' | '0' | '1' | '2' | '3' | '4' | '5' | '6' | '7' | '—';
 export const STAGE_IDS: readonly StageId[] = ['P', '0', '1', '2', '3', '4', '5', '6', '7', '—'];
 
+/**
+ * What spend booked to "—" is called: on a toolkit project it is setup before the pipeline began, or a stretch the office
+ * couldn't tell the stage (gate-check couldn't run: server/build-hold/ raises a card for that).
+ */
+export const NO_STAGE_LABEL = 'Setup / stage unknown';
+
 export const STAGE_TITLE: Record<StageId, string> = {
   P: 'Kickoff',
   '0': 'Triage & scope',
@@ -18,7 +24,7 @@ export const STAGE_TITLE: Record<StageId, string> = {
   '5': 'Build',
   '6': 'Test',
   '7': 'Cutover',
-  '—': 'No stage',
+  '—': NO_STAGE_LABEL,
 };
 
 /** Who an agent in the ledger is: a worker at a desk, a subagent inside a Lead's session, or one of the office's own background calls. */

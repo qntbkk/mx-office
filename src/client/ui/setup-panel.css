@@ -1,6 +1,9 @@
 /* The project setup panel over a toolkit project's board (ui/setup-panel.ts). */
 #setup:empty { display: none; }
 .setup-panel { margin: 0 0 12px; padding: 12px 14px; background: var(--paper); border: 3px solid var(--ink); border-radius: var(--radius); box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 10px; }
+/* After the setup (setup-panel.ts afterSetup): only the machine check and the remembered tools, gone while neither shows. */
+.setup-after { padding: 8px 12px; gap: 6px; }
+.setup-after:not(:has(> details:not([hidden]))) { display: none; }
 .setup-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .setup-head h3 { margin: 0; font-size: 16px; font-weight: 900; }
 .setup-head .btn { padding: 5px 10px; font-size: 13px; }

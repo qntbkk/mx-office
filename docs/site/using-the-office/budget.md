@@ -30,7 +30,7 @@ The project chip is **green** inside the budget, **amber** within 10 % of it and
 
 Each table has a bar per row, the amount and its share of the whole:
 
-- **By stage**: the toolkit stage that was active when the money was spent (P to 7). The stage is read the way the setup panel reads it: from the project's default branch on origin (the project's folder when there's no remote), checked again at most once a minute. Spend outside a pipeline, or from before the office kept a ledger, shows as *No stage*.
+- **By stage**: the toolkit stage that was active when the money was spent (P to 7). The stage is read the way the setup panel reads it: from the project's default branch on origin (the project's folder when there's no remote), checked again at most once a minute. Spend outside a pipeline, from before the office kept a ledger, from setup before the pipeline began, or from a stretch when the office couldn't tell the stage (gate-check couldn't run) shows as *Setup / stage unknown*; a toolkit project that stays there for 20 minutes gets a *Stage unknown* card ([The toolkit](../integrations/toolkit.md#stage-unknown)).
 - **By role**: the team's roles. Each Lead's subagents get a row of their own, and the office's background calls are under *Office background*.
 - **By agent**: every worker. A Lead's subagents are nested under it, by name (*Nia*, *Business Analyst · hired by Barbara*). The Lead's own row covers both its own session and its subagents.
 - **By model**: Opus, Sonnet, Haiku and so on.

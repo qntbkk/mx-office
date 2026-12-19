@@ -47,6 +47,8 @@ import { bashPath, runCommand } from './run.js';
 import { setupSteps, type FloorRef, type SetupDeps } from './steps.js';
 import { withDesign } from './design-step.js';
 import { withExpert } from './expert-step.js';
+import { withPreflight } from '../project-preflight/wizard-step.js';
+import { preflightOf } from '../project-preflight/index.js';
 import { officeExpertDeps } from '../expert/create.js';
 import { designOf } from '../design/index.js';
 import { withAdopt } from './adopt-step.js';
@@ -344,7 +346,8 @@ export class Wizard {
     }
     const { info } = g;
     const off = info.branch !== info.def || info.behind > 0;
-    const view = setupViewOf(g.files);
+    // An agent's waiver the Project Manager hasn't approved doesn't settle its stages (server/stage-gate/).
+    const view = setupViewOf(g.files, floor.dir);
     // What the office sees of the build and the BRDs on the checked commit and the team's branches (build-evidence.ts).
     const seen = view.toolkit && g.check.sha ? await evidenceFor(floor.dir, info.def, g.check.sha, floor.github?.pulls.items ?? []) : undefined;
     // The stage as the office derived it from its own check, how fresh that is, and what doesn't add up (stage-evidence.ts).
@@ -425,8 +428,8 @@ export class Wizard {
   }
 
   private go(job: JobState) {
-    // Expert mode's setup (expert-step.ts) round the usual steps: the same create and connect, no team.
-    void this.book.run(job, withAdopt(adoptSetupOf(this.ctx), withDesign(designOf(this.ctx), withExpert(officeExpertDeps(this.ctx, () => this.cfg.toolkitDir), setupSteps(this.deps()))))).then(() => {
+    // Expert mode's setup (expert-step.ts) round the usual steps: the same create and connect, no team. The machine check holds the hires while it's red (project-preflight/).
+    void this.book.run(job, withAdopt(adoptSetupOf(this.ctx), withDesign(designOf(this.ctx), withExpert(officeExpertDeps(this.ctx, () => this.cfg.toolkitDir), withPreflight({ gate: (f, by) => preflightOf(this.ctx).gate(f, by), offline: !!this.cfg.offlineDir }, setupSteps(this.deps())))))).then(() => {
       if (job.status !== 'done') return;
       this.ctx.toastAll(`✨ ${job.plan.name}: the project setup finished`);
       // The brief is in the project now (docs/project-brief.md, sources/): its draft and attached files go.
