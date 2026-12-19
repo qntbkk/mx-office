@@ -29,6 +29,10 @@ The 1D view has one page-wide key, `[`, and it never steals your typing: it does
 | Changes window | j / k | Next, previous file |
 | A terminal | Ctrl+Space | Dictate (hold and talk) |
 | A terminal | Ctrl+[ | Send Esc to the terminal |
+| A terminal (Windows, Linux) | Ctrl+C | Copy the selection; with nothing selected, Ctrl+C goes to the program (interrupt) |
+| A terminal (Windows, Linux) | Ctrl+V · Ctrl+Shift+V · Shift+Insert | Paste (a screenshot on the clipboard goes in as a file, in a worker's terminal window and the Expert session pane) |
+| A terminal (Windows, Linux) | Ctrl+Shift+C · Ctrl+Insert | Copy the selection |
+| A terminal (Mac) | ⌘C · ⌘V | Copy · paste (Ctrl+C always goes to the program) |
 
 ## Team phone (1D and 2D views)
 

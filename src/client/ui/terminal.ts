@@ -10,14 +10,16 @@ import { usageLabel, usageTitle } from './usage';
 import type { ServerMsg, WorkerInfo } from '../../shared/protocol';
 import { isAsleep } from '../../shared/status';
 import { findLine } from '../../shared/search';
-import { DROP_MAX_BYTES, droppedPaths } from '../../shared/drops';
+import { droppedPaths } from '../../shared/drops';
 import { engineLabel, providerUsageNote, providerUsageState, providerWaitingLabel, resolvedProvider } from './provider';
 import { naturalKey } from './termkeys';
+import { CLIP_HINT, terminalClipKey } from './termclip';
 import { termTabs } from './termtabs';
 import { dictateField, dictation } from './dictate';
 import { terminalHeld } from './term-holds';
 import { keepWidths, reuseWidths } from './term-widths';
 import { writeInSlices } from './term-write';
+import { onPastedFiles, uploadDrop } from './term-drops';
 
 /** A line to scroll to once the terminal has loaded: a search hit (see search.ts). */
 export interface TerminalFind {
@@ -56,17 +58,6 @@ function initials(name: string): string {
   return first(words[0]) + (words.length > 1 ? first(words[words.length - 1]) : '') || '?';
 }
 
-/** Sends a file dropped or pasted into a worker's terminal to the office; where the office keeps it. */
-async function uploadDrop(workerId: string, f: File): Promise<string> {
-  const name = f.name || 'That file';
-  if (f.size > DROP_MAX_BYTES) throw new Error(`${name} is too big to drop into a terminal (${DROP_MAX_BYTES / 1024 / 1024} MB at most)`);
-  const q = new URLSearchParams({ floor: store.floor ?? '', worker: workerId, name: f.name });
-  const res = await fetch(`/api/term/drop?${q}`, { method: 'POST', headers: { 'content-type': f.type || 'application/octet-stream' }, body: f });
-  const r = (await res.json().catch(() => ({}))) as { path?: string; error?: string };
-  if (!res.ok || !r.path) throw new Error(r.error ?? `${name} could not be dropped into the terminal`);
-  return r.path;
-}
-
 export interface TerminalOptions {
   /**
    * The keys a phone's keyboard hasn't got (1 2 3 for a menu, arrows, Enter, Tab, Esc, Ctrl+C) and a
@@ -77,7 +68,7 @@ export interface TerminalOptions {
 }
 
 /** The keypad's keys: what each types, or a function of the terminal for the ones that depend on its mode. */
-const KEYPAD: { label: string; title: string; keys: string | ((term: Terminal) => string) }[] = [
+const KEYPAD: { label: string; title: string; hint?: string; keys: string | ((term: Terminal) => string) }[] = [
   { label: '1', title: 'Pick 1 (yes, in a permission prompt)', keys: '1' },
   { label: '2', title: 'Pick 2', keys: '2' },
   { label: '3', title: 'Pick 3', keys: '3' },
@@ -86,7 +77,8 @@ const KEYPAD: { label: string; title: string; keys: string | ((term: Terminal) =
   { label: '⏎', title: 'Enter', keys: '\r' },
   { label: '⇥', title: 'Tab', keys: '\t' },
   { label: 'Esc', title: 'Esc: close a menu, or interrupt the agent', keys: '\x1b' },
-  { label: '^C', title: 'Ctrl+C', keys: '\x03' },
+  // With a keyboard too (the 1D view on a computer), where Ctrl+C on a selection copies instead.
+  { label: '^C', title: 'Ctrl+C: interrupt the agent', hint: `on your keyboard, ${CLIP_HINT}`, keys: '\x03' },
 ];
 
 let current: { workerId: string; modal: Modal; find(f: TerminalFind): void } | null = null;
@@ -129,7 +121,7 @@ export function openTerminal(net: Net, workerId: string, onChanges?: () => void,
     'aria-label': 'Send Esc to the terminal',
   }, '⎋ Esc');
   const changesBtn = h('button.btn', { type: 'button', title: 'What this agent changed: files, diff, commit, open a PR (C at the desk)' }, '🌿 Changes');
-  const closeBtn = h('button.btn.close', { title: 'Leave terminal (Esc or Ctrl+]) · ⎋ Esc or Ctrl+[ sends Esc to the terminal', 'aria-label': 'Close' }, '✕');
+  const closeBtn = h('button.btn.close', { title: `Leave terminal (Esc or Ctrl+]) · ⎋ Esc or Ctrl+[ sends Esc to the terminal · ${CLIP_HINT}`, 'aria-label': 'Close' }, '✕');
   const host = h('div.term-host', { 'data-drop': '📎 Drop screenshots or files here to put them in the terminal' });
   const keys = h('div.term-keys', { role: 'group', 'aria-label': 'Keys' });
   const say = h('input', { type: 'text', placeholder: 'Reply, or tell it what to do next…', 'aria-label': 'Prompt', enterkeyhint: 'send', autocomplete: 'off' }) as HTMLInputElement;
@@ -383,6 +375,8 @@ export function openTerminal(net: Net, workerId: string, onChanges?: () => void,
     term.input('\x1b');
   };
   term.attachCustomKeyEventHandler((e) => {
+    // Ctrl+C copies a selection and Ctrl+V pastes, off a Mac too (termclip.ts); Ctrl+C with nothing selected still interrupts.
+    if (terminalClipKey(term, e)) return false;
     // Ctrl+Space, held: push to talk.
     if (mic.key(e)) return false;
     if (e.type === 'keydown' && e.ctrlKey && !e.altKey && !e.metaKey) {
@@ -465,26 +459,15 @@ export function openTerminal(net: Net, workerId: string, onChanges?: () => void,
     dragEnd();
     void insertFiles([...e.dataTransfer!.files]);
   });
-  // A picture on the clipboard with no text (a screenshot) pastes like a dropped file. Caught on the
-  // way down, before xterm would paste it as nothing.
-  host.addEventListener(
-    'paste',
-    (e) => {
-      const files = [...(e.clipboardData?.files ?? [])];
-      if (!files.length || e.clipboardData?.getData('text/plain')) return;
-      e.preventDefault();
-      e.stopPropagation();
-      void insertFiles(files);
-    },
-    true,
-  );
+  // A picture on the clipboard with no text (a screenshot) pastes like a dropped file (term-drops.ts).
+  onPastedFiles(host, (files) => void insertFiles(files));
   escBtn.addEventListener('click', () => {
     if (escBtn.hasAttribute('disabled')) return;
     sendEsc();
     term.focus();
   });
   for (const k of KEYPAD) {
-    const b = h('button.btn', { type: 'button', title: k.title, 'aria-label': k.title }, k.label);
+    const b = h('button.btn', { type: 'button', title: k.hint ? `${k.title} · ${k.hint}` : k.title, 'aria-label': k.title }, k.label);
     // Not the terminal's focus: a key from here shouldn't bring up the phone's keyboard.
     b.addEventListener('pointerdown', (e) => e.preventDefault());
     b.addEventListener('click', () => {

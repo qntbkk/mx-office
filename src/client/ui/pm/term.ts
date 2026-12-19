@@ -12,6 +12,7 @@ import type { Net } from '../../net';
 import type { ServerMsg } from '../../../shared/protocol';
 import { openTerminalFor } from '../terminal';
 import { termTheme } from '../termtheme';
+import { terminalClipKey } from '../termclip';
 import { holdTerminal } from '../term-holds';
 import { termPlacement } from './term-park';
 import { keepWidths, reuseWidths } from '../term-widths';
@@ -69,7 +70,10 @@ export class PmTerminal {
   }
 
   private make() {
-    return new Terminal({ disableStdin: true, cursorBlink: false, fontSize: 12, scrollback: SCROLLBACK, theme: termTheme(), allowProposedApi: false });
+    const term = new Terminal({ disableStdin: true, cursorBlink: false, fontSize: 12, scrollback: SCROLLBACK, theme: termTheme(), allowProposedApi: false });
+    // Read-only, but Ctrl+C still copies a selection (termclip.ts), which xterm would otherwise swallow as ^C.
+    term.attachCustomKeyEventHandler((e) => !terminalClipKey(term, e, { readOnly: true }));
+    return term;
   }
 
   /**
