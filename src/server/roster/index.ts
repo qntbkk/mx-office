@@ -50,6 +50,7 @@ import { onReplyTurnEnd } from './reply-asks.js';
 import { Dispatcher } from '../dispatch/service.js';
 import { hookDispatch, reconcileAll } from './dispatch-hooks.js';
 import { hookProposals } from './proposal-issue.js';
+import { handOverWaiting } from './proposal-handover.js';
 import type { Reconciled } from '../dispatch/reconcile.js';
 
 interface Seen {
@@ -334,6 +335,8 @@ export class Roster {
       this.escalations.tick(floor);
       applyStageAutonomy(this, floor);
       this.relays.tick(floor, now);
+      // Off GitHub, approved work still waiting for its Lead to be at work (proposal-handover.ts).
+      handOverWaiting(this, floor);
     }
   }
 

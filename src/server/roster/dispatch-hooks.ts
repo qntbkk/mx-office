@@ -1,7 +1,7 @@
 // What the roster gives the dispatcher (server/dispatch/): step 8 for records settled after the answer
 // (reconcile found the typed message, a person said "It went through", Send again went), what reconcile
-// asks of the roster (is a held dispatch still in the held list, or still owed by its escalation?), and the
-// start's reconcile of every floor. Nothing here re-sends anything by itself: durable intent plus
+// asks of the roster (is a held dispatch still in the held list, or still owed by its escalation? how does an
+// issue record settle on a project that isn't on GitHub?), and the start's reconcile of every floor. Nothing here re-sends anything by itself: durable intent plus
 // reconciliation, and no automatic replay of an ambiguous attempt.
 
 import { unknownLine, type AnswerRevisionKind, type DispatchRecord, type DispatchTask } from '../../shared/dispatch.js';
@@ -15,6 +15,7 @@ import type { AnswerLine } from '../answers/store.js';
 import { reconcileFloor, type Reconciled } from '../dispatch/reconcile.js';
 import { audit, office } from '../audit/index.js';
 import { stillOwed } from './escalation-answer.js';
+import { offGitHubSettlement } from './proposal-issue.js';
 import type { Roster } from './index.js';
 
 const VERDICT_OF: Partial<Record<AnswerRevisionKind, { verdict: EscalationVerdict; outcome?: EscalationOutcome }>> = { approve: { verdict: 'approve' }, reject: { verdict: 'reject' }, reply: { verdict: 'reply' }, moot: { verdict: 'dismiss' }, noted: { verdict: 'dismiss', outcome: 'noted' }, done: { verdict: 'reply', outcome: 'done' } };
@@ -155,6 +156,8 @@ export async function reconcileAll(roster: Roster): Promise<Reconciled[]> {
         ...(await reconcileFloor(roster.dispatch, f.id, {
           stillHeld: (floorId, r) => stillHeld(roster, floorId, r),
           findIssue: roster.deps.findIssue ? (floorId, r) => roster.deps.findIssue!(f.dir, r.marker) : undefined,
+          // Off GitHub an issue record settles with no issue (never searched for), and the approval is announced once.
+          settleOffGitHub: (floorId, r) => offGitHubSettlement(roster, f, r),
         })),
       );
     } catch (err) {

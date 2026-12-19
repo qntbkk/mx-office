@@ -11,6 +11,8 @@
 // conclusive: no issue exists and none ever will), so the approval completes and everyone is told.
 // Whenever the approval itself is durable (even with the issue unclear), the Lead, the Coordinator and the
 // audit hear it once (StandupRunner.announce), from decide or, for a record settled later, the applier here.
+// A restart off GitHub settles what an earlier run left (offGitHubSettlement, asked by dispatch/reconcile.ts): a
+// record still in flight (gh is never run there) or outcome-unknown from the office's own refusal of gh.
 
 import type { Proposal } from '../../shared/roster/types.js';
 import type { DispatchRecord } from '../../shared/dispatch.js';
@@ -28,6 +30,19 @@ export const OFF_GITHUB_NOTE = 'not on GitHub: no issue';
 const offGitHub = (taskId: string | undefined): Outcome => ({ state: 'submitted', note: `${OFF_GITHUB_NOTE}${taskId ? `; the work is task ${taskId}` : ''}` });
 /** Whether a settled github-issue record settled with no issue because the project isn't on GitHub. */
 export const settledOffGitHub = (r: Pick<DispatchRecord, 'history' | 'issue'>) => !r.issue && !!r.history[r.history.length - 1]?.note?.startsWith(OFF_GITHUB_NOTE);
+
+/**
+ * Reconcile's answer for a github-issue record on a project that isn't on GitHub: in flight (gh was never run, so
+ * no issue was made) or outcome-unknown because the office refused gh (its last note says so) → submitted with no
+ * issue, naming the proposal's task. Undefined on GitHub, and for any other record: those stay as they are.
+ */
+export function offGitHubSettlement(roster: Roster, floor: TeamFloor, r: DispatchRecord): Outcome | undefined {
+  if (r.channel !== 'github-issue' || !offGitHubAt(floor.dir)) return undefined;
+  const refused = r.state === 'outcome-unknown' && !!r.history[r.history.length - 1]?.note?.includes(LOCAL_ONLY_TEXT);
+  if (r.state !== 'in-flight' && !refused) return undefined;
+  const p = r.proposalId ? roster.data(floor.id).proposals.find((x) => x.id === r.proposalId) : undefined;
+  return offGitHub(p?.taskId);
+}
 
 /** The issue body with the proposal's marker as its last line. */
 export const withIssueMarker = (draft: IssueDraft, marker: string): IssueDraft => ({ ...draft, body: `${draft.body}\n\n---\n${marker}` });
@@ -149,12 +164,13 @@ export function hookProposals(roster: Roster) {
 /**
  * An approval whose issue was unclear when it was made, its card now settled or abandoned by a person: told now
  * unless it was then (announce runs once per revision; a proposal no longer approved isn't announced), then saved.
+ * `handOver: false` (abandoned): off GitHub the Lead is only told, not handed the work (proposal-handover.ts).
  */
-export async function announceLater(roster: Roster, floor: TeamFloor, p: Proposal, r: DispatchRecord, line?: Pick<AnswerLine, 'by' | 'text'>) {
+export async function announceLater(roster: Roster, floor: TeamFloor, p: Proposal, r: DispatchRecord, line?: Pick<AnswerLine, 'by' | 'text'>, o: { handOver?: boolean } = {}) {
   const answers = roster.dispatch.answers;
   const latest = answers.latest(floor.id, r.decision);
   const l = line ?? (latest?.rev === r.answerRev ? latest : (await answers.history(floor.id, r.decision).catch(() => [] as AnswerLine[])).find((x) => x.rev === r.answerRev));
-  await roster.standups.announce(floor, p, 'approve', l?.by ?? p.decidedBy ?? 'the Project Manager', l?.text?.trim() || undefined, r.answerRev);
+  await roster.standups.announce(floor, p, 'approve', l?.by ?? p.decidedBy ?? 'the Project Manager', l?.text?.trim() || undefined, r.answerRev, o);
   roster.touch(floor);
   await roster
     .file(floor.id)

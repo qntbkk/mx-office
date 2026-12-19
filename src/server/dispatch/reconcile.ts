@@ -9,11 +9,14 @@
 //   - in-flight (an issue) → the issue search: only a positive match is conclusive; no match, a search that
 //     isn't available, or an inconclusive answer → outcome-unknown. Never recreated because a search came
 //     back empty (GitHub's index lags).
+//   - an issue on a project that isn't on GitHub (`settleOffGitHub`, roster/proposal-issue.ts): one in flight
+//     (gh is never run there, so no issue exists) and one left outcome-unknown by the office's own refusal of
+//     gh settle as submitted with no issue, and its applier announces the approval once. GitHub isn't searched.
 // Nothing ambiguous is replayed: an outcome-unknown waits for a person (shared/dispatch.ts).
 
 import type { DispatchRecord } from '../../shared/dispatch.js';
 import { transcriptEvidence } from './evidence.js';
-import type { Dispatcher } from './service.js';
+import type { Dispatcher, Outcome } from './service.js';
 import { LATE_MAX_MS } from './typed-watch.js';
 
 /** The most records one start looks at per floor (the rest wait for the next start, still unsettled). */
@@ -27,6 +30,11 @@ export interface ReconcileDeps {
    * nothing (not conclusive), undefined when it couldn't search.
    */
   findIssue?(floorId: string, r: DispatchRecord): Promise<{ number: number; url?: string } | null | undefined>;
+  /**
+   * An issue record on a project that isn't on GitHub: how it settles (no issue, conclusively), or undefined when
+   * it isn't one to settle here (on GitHub, or an outcome-unknown the office's refusal didn't cause).
+   */
+  settleOffGitHub?(floorId: string, r: DispatchRecord): Outcome | undefined;
 }
 
 export interface Reconciled {
@@ -42,6 +50,9 @@ export async function reconcileOne(d: Dispatcher, floorId: string, r: DispatchRe
     return d.settle(floorId, r, 'not-sent', { note: 'the office stopped before sending it' });
   }
   if (r.channel === 'github-issue') {
+    // Not on GitHub: nothing to search for, and nothing unclear (no issue exists and none ever will).
+    const off = r.state === 'in-flight' || r.state === 'outcome-unknown' ? deps.settleOffGitHub?.(floorId, r) : undefined;
+    if (off) return d.settle(floorId, r, off.state, { note: off.note, ...(off.state === 'submitted' ? { confirmedBy: 'system' as const } : {}) });
     if (r.state !== 'in-flight') return undefined;
     let found: { number: number; url?: string } | null | undefined;
     try {
@@ -73,7 +84,9 @@ export async function reconcileFloor(d: Dispatcher, floorId: string, deps: Recon
   // Typed but not seen received, from before the restart: still looked for (typed-watch.ts), so its card closes when it turns up (release 83).
   const now = Date.now();
   if (d.watch) for (const r of all) if (r.state === 'outcome-unknown' && r.channel === 'type' && r.typedAt !== undefined && now - r.typedAt < LATE_MAX_MS) d.watch(floorId, r);
-  const todo = all.filter((r) => (r.state === 'prepared' || r.state === 'in-flight' || r.state === 'held') && !d.mine.has(r.id)).slice(0, RECONCILE_MAX);
+  // An issue's outcome-unknown is looked at again only when it is one a project off GitHub settles (settleOffGitHub).
+  const offCard = (r: DispatchRecord) => r.state === 'outcome-unknown' && r.channel === 'github-issue' && !!deps.settleOffGitHub?.(floorId, r);
+  const todo = all.filter((r) => (r.state === 'prepared' || r.state === 'in-flight' || r.state === 'held' || offCard(r)) && !d.mine.has(r.id)).slice(0, RECONCILE_MAX);
   for (const r of todo) {
     try {
       const next = await reconcileOne(d, floorId, r, deps);

@@ -147,6 +147,12 @@ export interface Proposal {
   taskId?: string;
   /** Closed as a duplicate of this pending proposal (Needs you's clean-up card, server/decisions/duplicates.ts). */
   supersededBy?: string;
+  /**
+   * Off GitHub, its approved work handed to its Lead as a task (server/roster/proposal-handover.ts): the approval's
+   * revision, who approved it and when; `dispatchId` once handed (typed or held), none while it waits for the Lead;
+   * `assignedAt` once typed and made the Lead's task; `refused`: delivery's last refusal, tried again after a back-off.
+   */
+  handover?: { rev: number; by: string; at: number; dispatchId?: string; assignedAt?: number; refused?: { at: number; tries: number; why: string; workerId: string; asleep?: boolean } };
 }
 
 export interface StandupReportView {

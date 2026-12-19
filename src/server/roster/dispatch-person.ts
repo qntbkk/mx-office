@@ -6,10 +6,14 @@
 //   - It went through: person-confirmed-sent, confirmedBy 'person', always shown as a person's
 //     confirmation, never as the system's submission, recording or execution;
 //   - Abandon: person-abandoned (the decision's own record stays as it was: an escalation open, questions
-//     pending, a proposal approved without an issue, told to the Lead and the rest now if it wasn't yet);
+//     pending, a proposal approved without an issue, told to the Lead and the rest now if it wasn't yet; off
+//     GitHub the work isn't handed to the Lead: abandoning starts nothing);
 //   - for an issue: Check GitHub (one search now; only a match settles it), Create it (a new issue
-//     dispatch), It exists: link #… (person-confirmed-sent with that issue). On a project that isn't on
-//     GitHub, Create it settles with no issue at once (proposal-issue.ts) and Check GitHub says to press it.
+//     dispatch), It exists: link #… (person-confirmed-sent with that issue); the card offers no Abandon on
+//     GitHub, where the issue is the only hand-over. On a project that isn't on GitHub the card offers Record
+//     as task (no issue) (Create it, which settles with no issue at once and hands the work to the Lead:
+//     proposal-issue.ts, proposal-handover.ts) and Abandon (told, not handed); Check GitHub says to record it,
+//     and no issue number can be linked.
 // Admins only (http/routes/dispatch.ts checks); each is audited as dispatch.<state>.
 
 import type { DispatchPersonAction, DispatchRecord } from '../../shared/dispatch.js';
@@ -48,6 +52,8 @@ export async function personAct(roster: Roster, floor: TeamFloor, id: string, ac
   return d.claimRun(floor.id, r.decision, async () => {
     const issue = r.channel === 'github-issue';
     if (action === 'went-through' || action === 'link-issue') {
+      // Off GitHub no issue exists: a number typed in would be a false link (a placeholder, a made-up one).
+      if (issue && offGitHubAt(floor.dir)) return { error: "This project isn't on GitHub, so there is no issue to link: press Record as task (no issue)" };
       if (action === 'link-issue' && !(Number.isInteger(o.issue) && o.issue! > 0)) return { error: 'Which issue number?' };
       if (issue && action === 'went-through' && !o.issue) return { error: 'Say which issue it is (It exists: link #…)' };
       const next = await d.settle(floor.id, r, 'person-confirmed-sent', { confirmedBy: 'person', note: issue ? `a person linked issue #${o.issue}` : 'a person said it went through', ...(issue ? { issue: { number: o.issue!, ...(o.url ? { url: o.url } : {}) } } : {}) }, by, actor);
@@ -57,18 +63,19 @@ export async function personAct(roster: Roster, floor: TeamFloor, id: string, ac
     if (action === 'abandon') {
       await d.settle(floor.id, r, 'person-abandoned', { note: 'a person abandoned it' }, by, actor);
       // A proposal stays approved without an issue: if the office stopped before telling anyone, they hear it now (once).
+      // Abandoned is the way out that starts nothing: off GitHub the Lead is told, not handed the work (Record as task does that).
       const p = issue && r.proposalId ? roster.data(floor.id).proposals.find((x) => x.id === r.proposalId) : undefined;
       if (p?.status === 'approved') {
         // Off GitHub there never will be an issue: said so, as when it settles by itself.
         if (offGitHubAt(floor.dir) && !p.issue?.number && !p.issue?.url) p.issue = { offGitHub: true };
-        await announceLater(roster, floor, p, r);
+        await announceLater(roster, floor, p, r, undefined, { handOver: false });
       }
       return {};
     }
     if (action === 'check') {
       if (!issue) return { error: 'Check GitHub is for an issue' };
-      // A card left from before approvals off GitHub settled by themselves: no issue exists; Create it records that.
-      if (offGitHubAt(floor.dir)) return { note: "This project isn't on GitHub, so there is no issue: press Create it to record the approval as its task, with no issue" };
+      // A card left from before approvals off GitHub settled by themselves: no issue exists; Record as task (Create it) records that.
+      if (offGitHubAt(floor.dir)) return { note: "This project isn't on GitHub, so there is no issue: press Record as task (no issue) to record the approval as its task" };
       const found = await roster.deps.findIssue?.(floor.dir, r.marker).catch(() => undefined);
       if (!found) return { note: found === null ? "No issue with its marker was found yet (GitHub's search can lag a few minutes): nothing changed" : "GitHub couldn't be searched: nothing changed" };
       const next = await d.settle(floor.id, r, 'submitted', { confirmedBy: 'system', issue: { number: found.number, ...(found.url ? { url: found.url } : {}) }, note: `found issue #${found.number} by its marker` });

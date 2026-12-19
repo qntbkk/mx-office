@@ -118,6 +118,8 @@ export interface DispatchView {
   floor: string;
   admin: boolean;
   unsettled: DispatchRecord[];
+  /** The project isn't on GitHub (local only, or Team Server alone): an issue card records the approval as its task, with no issue. */
+  offGitHub?: boolean;
 }
 
 export type DispatchPersonAction = 'send-again' | 'went-through' | 'abandon' | 'create-issue' | 'link-issue' | 'check';

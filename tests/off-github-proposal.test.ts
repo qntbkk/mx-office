@@ -3,7 +3,10 @@
 // dispatch settles at once with no issue, so the approval completes: the Lead is told once, the Coordinator
 // hears it, a hands-on card is raised, the audit has it. And on any project, an approval that is durable but
 // whose issue is unclear is announced once, when it's made, never again when the card is settled later; a
-// card stuck from before is cleared with Create it. Fake floors, no agents, no GitHub.
+// card stuck from before is cleared with Record as task (Create it) or Abandon, and a restart off GitHub settles
+// what an earlier run left in flight or unclear by the office's own refusal of gh (announced once, GitHub never
+// searched). The Lead hears an approved piece of work as its hand-over (proposal-handover.ts) rather than a note. The
+// Lead's standup question says an approval comes back to it as a task there. Fake floors, no agents, no GitHub.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
@@ -13,6 +16,10 @@ import type { Proposal } from '../src/shared/roster/types.js';
 import { useAudit } from '../src/server/audit/index.js';
 import { LOCAL_ONLY_TEXT, forgetLocalOnly } from '../src/server/local-only.js';
 import { personAct } from '../src/server/roster/dispatch-person.js';
+import { OFF_GITHUB_NOTE } from '../src/server/roster/proposal-issue.js';
+import { rosterFor } from '../src/server/roster/index.js';
+import { dispatchView } from '../src/server/http/routes/dispatch.js';
+import { standupPrompt } from '../src/server/roster/prompts.js';
 import { compilePage } from '../src/server/roster/standup.js';
 import { FakeFloor, crashAndRestart, failWritesFrom, office, records, type Office } from './dispatch-helpers.js';
 
@@ -39,7 +46,31 @@ function proposed(off: 'machine' | 'teamserver' | false, kind: Proposal['kind'] 
 }
 const prop = (o: Office, floor: FakeFloor) => o.roster.data(floor.id).proposals[0];
 const owed = (o: Office, floor: FakeFloor) => o.roster.relays.owed(floor.id, 'lead-developer');
+/** How the Lead hears an approval: its note, or off GitHub for work (not a hands-on action) the hand-over (proposal-handover.ts), never both. */
+const leadHears = (o: Office, floor: FakeFloor) => owed(o, floor).length + (prop(o, floor).handover ? 1 : 0);
 const handsOn = (o: Office, floor: FakeFloor, id: string) => o.roster.data(floor.id).escalations.filter((e) => e.from?.kind === 'proposal' && e.from.key === id);
+
+/** Approved and saved, then the office stopped before its dispatch settled (still in flight on disk); the office started again. */
+async function stopped(off: 'machine' | 'teamserver' | false, kind: Proposal['kind'] = 'task') {
+  const { floor, o, id } = proposed(off, kind);
+  failWritesFrom(o, 3);
+  await o.roster.standups.decide(floor, id, 'approve', 'Keith');
+  const o2 = crashAndRestart(floor, o);
+  await o2.roster.dispatch.ready(floor.id);
+  return { floor, o: o2, id };
+}
+
+/**
+ * A card stuck from before: stopped as above, its restart while the project was still on GitHub left it
+ * outcome-unknown (no issue found by its marker), and the project is off GitHub now. Never announced.
+ */
+async function stuck(kind: Proposal['kind'] = 'task') {
+  const s = await stopped('machine', kind);
+  project(s.floor, false);
+  await s.o.roster.reconcile();
+  project(s.floor, 'machine');
+  return s;
+}
 
 test('off GitHub: approving makes the task and settles with no issue, never asking GitHub; Lead told once, Coordinator queued, hands-on card, audited', async () => {
   const { floor, o, id } = proposed('machine', 'human-action');
@@ -71,7 +102,7 @@ test('off GitHub on Team Server alone, and a project that went off GitHub betwee
   assert.equal(await ts.o.roster.standups.decide(ts.floor, ts.id, 'approve', 'Keith'), undefined);
   assert.equal(ts.o.issues.length, 0);
   assert.equal(records(ts.o, ts.floor)[0].state, 'submitted');
-  assert.equal(owed(ts.o, ts.floor).length, 1);
+  assert.equal(leadHears(ts.o, ts.floor), 1);
   // The office's own refusal (github.ts) is conclusive too: no issue exists and none ever will.
   const late = proposed(false);
   late.o.roster.deps.makeIssue = async () => ({ error: LOCAL_ONLY_TEXT });
@@ -111,21 +142,21 @@ test('GitHub, outcome unknown: the person gets the warning and the Lead is told 
   assert.equal(decided(again.id).length, 1);
 });
 
-test('a card stuck from before (approved, never announced): Check GitHub says to Create it; Create it settles with no gh and announces once', async () => {
-  const { floor, o, id } = proposed('machine');
+test('a card stuck from before (approved, never announced): Check GitHub says to record it, no issue can be linked; Record as task settles with no gh and announces once', async () => {
   // The office stopped after the approval was saved and before the dispatch settled: nothing told survives.
-  failWritesFrom(o, 3);
-  await o.roster.standups.decide(floor, id, 'approve', 'Keith');
-  const o2 = crashAndRestart(floor, o);
-  await o2.roster.reconcile();
+  const { floor, o: o2, id } = await stuck();
   const [rec] = records(o2, floor);
   assert.equal(rec.state, 'outcome-unknown');
   assert.equal(prop(o2, floor).status, 'approved');
   assert.equal(prop(o2, floor).announcedRev, undefined);
   assert.equal(owed(o2, floor).length, 0);
   const before = decided(id).length;
-  assert.match(String((await personAct(o2.roster, floor, rec.id, 'check', 'Keith')).note), /isn't on GitHub.*Create it/);
+  assert.match(String((await personAct(o2.roster, floor, rec.id, 'check', 'Keith')).note), /isn't on GitHub.*Record as task \(no issue\)/);
   assert.equal(records(o2, floor)[0].state, 'outcome-unknown', 'Check changes nothing');
+  // A number typed in (a pasted placeholder, a made-up one) would be a false link: refused, nothing changed.
+  assert.match(String((await personAct(o2.roster, floor, rec.id, 'link-issue', 'Keith', { issue: 123 })).error), /isn't on GitHub, so there is no issue to link/);
+  assert.equal(records(o2, floor)[0].state, 'outcome-unknown');
+  assert.equal(prop(o2, floor).issue, undefined);
   assert.deepEqual(await personAct(o2.roster, floor, rec.id, 'create-issue', 'Keith'), {});
   assert.equal(o2.issues.length, 0);
   const all = records(o2, floor);
@@ -134,17 +165,24 @@ test('a card stuck from before (approved, never announced): Check GitHub says to
   assert.equal(o2.roster.dispatch.unsettled(floor.id).length, 0);
   assert.deepEqual(prop(o2, floor).issue, { offGitHub: true });
   assert.equal(prop(o2, floor).decidedBy, 'Keith');
-  assert.equal(owed(o2, floor).length, 1);
+  assert.equal(leadHears(o2, floor), 1);
   assert.deepEqual(o2.roster.data(floor.id).outbox.decisions, [id]);
   assert.equal(decided(id).length, before + 1);
 });
 
+test('the card’s view says the project is off GitHub (the card then offers Record as task / Abandon), and says nothing on GitHub', async () => {
+  const { floor, o } = await stuck();
+  const cfg = {};
+  rosterFor(cfg, () => o.roster);
+  const v = await dispatchView({ cfg } as never, floor.id, true);
+  assert.equal(v.unsettled.length, 1);
+  assert.equal(v.offGitHub, true);
+  project(floor, false);
+  assert.equal((await dispatchView({ cfg } as never, floor.id, true)).offGitHub, undefined);
+});
+
 test('a card stuck from before, abandoned: the approval and its task stay, and everyone hears it once (with the hands-on card)', async () => {
-  const { floor, o, id } = proposed('machine', 'human-action');
-  failWritesFrom(o, 3);
-  await o.roster.standups.decide(floor, id, 'approve', 'Keith');
-  const o2 = crashAndRestart(floor, o);
-  await o2.roster.reconcile();
+  const { floor, o: o2, id } = await stuck('human-action');
   const [rec] = records(o2, floor);
   assert.equal(rec.state, 'outcome-unknown');
   assert.equal(owed(o2, floor).length, 0);
@@ -199,4 +237,80 @@ test('failed: the approval couldn’t be saved → the proposal stays pending an
   assert.equal(prop(o, floor).status, 'approved');
   assert.equal(owed(o, floor).length, 1);
   assert.equal(decided(id).length, 1);
+});
+
+test('restart off GitHub: an approval left in flight settles with no issue, GitHub never searched, and everyone hears it once', async () => {
+  for (const off of ['machine', 'teamserver'] as const) {
+    const { floor, o, id } = await stopped(off, 'human-action');
+    assert.equal(records(o, floor)[0].state, 'in-flight');
+    let searched = 0;
+    o.roster.deps.findIssue = async () => (searched++, null);
+    const before = decided(id).length;
+    const changed = await o.roster.reconcile();
+    assert.equal(searched, 0, 'no search off GitHub');
+    const [rec] = records(o, floor);
+    assert.deepEqual(changed, [{ id: rec.id, from: 'in-flight', to: 'submitted' }]);
+    const p = prop(o, floor);
+    assert.equal(rec.confirmedBy, 'system');
+    assert.equal(rec.history.at(-1)!.note, `${OFF_GITHUB_NOTE}; the work is task ${p.taskId}`);
+    assert.equal(o.roster.dispatch.unsettled(floor.id).length, 0, 'no card in Needs you');
+    assert.equal(p.status, 'approved');
+    assert.deepEqual(p.issue, { offGitHub: true });
+    assert.equal(owed(o, floor).length, 1);
+    assert.match(owed(o, floor)[0], /APPROVED \(this project isn't on GitHub: no issue; the work is task tsk_/);
+    assert.deepEqual(o.roster.data(floor.id).outbox.decisions, [id]);
+    assert.equal(handsOn(o, floor, id).length, 1);
+    assert.equal(decided(id).length, before + 1);
+    // Started again: nothing left to settle, nobody told twice.
+    const o2 = crashAndRestart(floor, o);
+    assert.deepEqual(await o2.roster.reconcile(), []);
+    assert.equal(decided(id).length, before + 1);
+  }
+});
+
+test('restart off GitHub: a card left unclear by the office’s own refusal of gh is settled and announced once; any other unclear card stays', async () => {
+  const { floor, o, id } = await stopped('teamserver');
+  // An earlier build asked gh, which the office refused: outcome-unknown, "may or may not exist".
+  await o.roster.dispatch.settle(floor.id, records(o, floor)[0], 'outcome-unknown', { note: `gh said: ${LOCAL_ONLY_TEXT} (the issue may or may not exist)` });
+  const o2 = crashAndRestart(floor, o);
+  await o2.roster.dispatch.ready(floor.id);
+  let searched = 0;
+  o2.roster.deps.findIssue = async () => (searched++, null);
+  const before = decided(id).length;
+  const [rec] = records(o2, floor);
+  assert.deepEqual(await o2.roster.reconcile(), [{ id: rec.id, from: 'outcome-unknown', to: 'submitted' }]);
+  assert.equal(searched, 0);
+  assert.equal(records(o2, floor)[0].history.at(-1)!.note, `${OFF_GITHUB_NOTE}; the work is task ${prop(o2, floor).taskId}`);
+  assert.deepEqual(prop(o2, floor).issue, { offGitHub: true });
+  assert.equal(leadHears(o2, floor), 1);
+  assert.equal(decided(id).length, before + 1);
+  // Unclear for another reason (found nothing while on GitHub): the person still decides it.
+  const other = await stuck();
+  const o3 = crashAndRestart(other.floor, other.o);
+  await o3.roster.dispatch.ready(other.floor.id);
+  assert.deepEqual(await o3.roster.reconcile(), []);
+  assert.equal(records(o3, other.floor)[0].state, 'outcome-unknown');
+  assert.equal(owed(o3, other.floor).length, 0);
+});
+
+test('restart on GitHub: an issue left in flight is searched for as before, and a refusal note settles nothing there', async () => {
+  const { floor, o } = await stopped(false);
+  let searched = 0;
+  o.roster.deps.findIssue = async () => (searched++, null);
+  const [rec] = records(o, floor);
+  assert.deepEqual(await o.roster.reconcile(), [{ id: rec.id, from: 'in-flight', to: 'outcome-unknown' }]);
+  assert.equal(searched, 1);
+  assert.match(String(records(o, floor)[0].history.at(-1)!.note), /GitHub search can lag/);
+  await o.roster.dispatch.settle(floor.id, records(o, floor)[0], 'outcome-unknown', { note: `gh said: ${LOCAL_ONLY_TEXT} (the issue may or may not exist)` });
+  const o2 = crashAndRestart(floor, o);
+  await o2.roster.dispatch.ready(floor.id);
+  assert.deepEqual(await o2.roster.reconcile(), []);
+  assert.equal(records(o2, floor)[0].state, 'outcome-unknown');
+});
+
+test('the standup question: off GitHub an approved proposal becomes a task, with no issue; on GitHub an issue', () => {
+  const off = standupPrompt('lead-developer', '2026-10-15', '2026-10-15 09:00', '', true);
+  assert.match(off, /approved ones \(and those your team may decide itself\) come back to you as a task, one at a time, except a human-action, which becomes a hands-on card for a person; this project is not on GitHub, so no issue is made\./);
+  assert.doesNotMatch(off, /GitHub issues/);
+  assert.match(standupPrompt('lead-developer', '2026-10-15', '2026-10-15 09:00'), /approved ones become GitHub issues for your team\./);
 });
