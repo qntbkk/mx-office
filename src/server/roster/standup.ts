@@ -71,9 +71,9 @@ function decision(p: Proposal): string {
     case 'pending':
       return '⏳ awaiting the Project Manager';
     case 'auto':
-      return `✅ within the team's autonomy${p.issue?.number ? ` → #${p.issue.number}` : ''}`;
+      return `✅ within the team's autonomy${p.issue?.number ? ` → #${p.issue.number}` : p.issue?.offGitHub ? ' (not on GitHub, no issue)' : ''}`;
     case 'approved':
-      return `✅ approved by ${p.decidedBy ?? 'the Project Manager'}${p.issue?.number ? ` → #${p.issue.number}` : p.issue?.dryRun ? ' (dry run, no issue)' : ''}`;
+      return `✅ approved by ${p.decidedBy ?? 'the Project Manager'}${p.issue?.number ? ` → #${p.issue.number}` : p.issue?.dryRun ? ' (dry run, no issue)' : p.issue?.offGitHub ? ` (not on GitHub, no issue${p.taskId ? `: task ${p.taskId}` : ''})` : ''}`;
     case 'rejected':
       return `❌ rejected by ${p.decidedBy ?? 'the Project Manager'}: ${p.reason ?? 'no reason given'}`;
     case 'change':

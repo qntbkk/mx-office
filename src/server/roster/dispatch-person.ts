@@ -6,16 +6,18 @@
 //   - It went through: person-confirmed-sent, confirmedBy 'person', always shown as a person's
 //     confirmation, never as the system's submission, recording or execution;
 //   - Abandon: person-abandoned (the decision's own record stays as it was: an escalation open, questions
-//     pending, a proposal approved without an issue);
+//     pending, a proposal approved without an issue, told to the Lead and the rest now if it wasn't yet);
 //   - for an issue: Check GitHub (one search now; only a match settles it), Create it (a new issue
-//     dispatch), It exists: link #… (person-confirmed-sent with that issue).
+//     dispatch), It exists: link #… (person-confirmed-sent with that issue). On a project that isn't on
+//     GitHub, Create it settles with no issue at once (proposal-issue.ts) and Check GitHub says to press it.
 // Admins only (http/routes/dispatch.ts checks); each is audited as dispatch.<state>.
 
 import type { DispatchPersonAction, DispatchRecord } from '../../shared/dispatch.js';
 import { human } from '../audit/index.js';
 import { typeTarget } from './dispatch-send.js';
 import type { Roster } from './index.js';
-import { issueTarget } from './proposal-issue.js';
+import { announceLater, issueTarget } from './proposal-issue.js';
+import { offGitHubAt } from '../local-only.js';
 import type { TeamFloor } from './types.js';
 
 /** The text a dispatch typed, without its marker line (what Send again types under a new marker). */
@@ -54,10 +56,19 @@ export async function personAct(roster: Roster, floor: TeamFloor, id: string, ac
     }
     if (action === 'abandon') {
       await d.settle(floor.id, r, 'person-abandoned', { note: 'a person abandoned it' }, by, actor);
+      // A proposal stays approved without an issue: if the office stopped before telling anyone, they hear it now (once).
+      const p = issue && r.proposalId ? roster.data(floor.id).proposals.find((x) => x.id === r.proposalId) : undefined;
+      if (p?.status === 'approved') {
+        // Off GitHub there never will be an issue: said so, as when it settles by itself.
+        if (offGitHubAt(floor.dir) && !p.issue?.number && !p.issue?.url) p.issue = { offGitHub: true };
+        await announceLater(roster, floor, p, r);
+      }
       return {};
     }
     if (action === 'check') {
       if (!issue) return { error: 'Check GitHub is for an issue' };
+      // A card left from before approvals off GitHub settled by themselves: no issue exists; Create it records that.
+      if (offGitHubAt(floor.dir)) return { note: "This project isn't on GitHub, so there is no issue: press Create it to record the approval as its task, with no issue" };
       const found = await roster.deps.findIssue?.(floor.dir, r.marker).catch(() => undefined);
       if (!found) return { note: found === null ? "No issue with its marker was found yet (GitHub's search can lag a few minutes): nothing changed" : "GitHub couldn't be searched: nothing changed" };
       const next = await d.settle(floor.id, r, 'submitted', { confirmedBy: 'system', issue: { number: found.number, ...(found.url ? { url: found.url } : {}) }, note: `found issue #${found.number} by its marker` });
