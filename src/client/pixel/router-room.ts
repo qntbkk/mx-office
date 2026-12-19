@@ -16,10 +16,11 @@ import { h } from '../ui/dom';
 import { canvasText, isClean, uiFont } from '../ui/clean';
 import { fetchJudge, jeffName, jeffPortrait, KIND_LABEL, rateOf, statusPill, STATUS_WORDS, todayLine } from '../ui/jeff';
 import { drawChair } from './desks';
-import { ax, az, LIFT, type Frame } from './frame';
+import { ax, az, LIFT, PPM, type Frame } from './frame';
 import type { Hotspot } from './hotspots';
 import { drawJeff, jeffAct } from './jeff';
 import { drawPlant } from './props';
+import { ROUTER_ROOM, ROUTER_SEAT } from './router-place';
 import { zoneBanner, type Box, type View } from './overlay';
 import { box, castShadow, rect } from './paint';
 import { C } from './sprites';
@@ -27,8 +28,6 @@ import { C } from './sprites';
 import '../styles/themes.css';
 import './router-room.css';
 
-/** The room on the floor plan, in meters (shared/layout.ts): open floor between the design studio and the lounge. */
-export const ROUTER_ROOM = { minX: 3.8, maxX: 9.2, minZ: -4.4, maxZ: 0.4 } as const;
 const WALL_H = 18;
 const BUBBLE_MS = 4200;
 const BLINK_MS = 2200;
@@ -114,8 +113,8 @@ export function routerMessage(msg: ServerMsg) {
 /** Where things are, in art pixels. */
 function layout(f: Frame) {
   const x0 = ax(f, ROUTER_ROOM.minX), x1 = ax(f, ROUTER_ROOM.maxX), y0 = az(f, ROUTER_ROOM.minZ), y1 = az(f, ROUTER_ROOM.maxZ);
-  const cx = x0 + Math.round((x1 - x0) * 0.42);
-  const seatY = y0 + 34;
+  const cx = x0 + Math.round((x1 - x0) * ROUTER_SEAT.across);
+  const seatY = y0 + Math.round(ROUTER_SEAT.back * PPM);
   return { x0, x1, y0, y1, w: x1 - x0, cx, seatY, desk: { x: cx - 24, y: seatY + 8, w: 48, d: 16, h: Math.round(0.78 * LIFT) } };
 }
 

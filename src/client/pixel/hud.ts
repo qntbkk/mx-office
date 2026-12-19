@@ -11,14 +11,19 @@ import type { WorkerActions } from '../shared/workers';
 
 // ---- A worker's menu ---------------------------------------------------------------------------------
 let menu: HTMLElement | null = null;
+/** Hears the open menu go, however it went (the 3D view's list gives the focus back to where it was opened from). */
+let closed: (() => void) | undefined;
 
 export function closeMenu() {
+  const was = menu, done = closed;
   menu?.remove();
   menu = null;
+  closed = undefined;
+  if (was) done?.();
 }
 
-/** The menu for worker `id`, at (x, y) in `host`: each item a pressable button, the arrows and Esc to get about it. */
-export function openWorkerMenu(host: HTMLElement, id: string, x: number, y: number, actions: WorkerActions) {
+/** The menu for worker `id`, at (x, y) in `host`: each item a pressable button, the arrows and Esc to get about it; `onClose` hears it go. */
+export function openWorkerMenu(host: HTMLElement, id: string, x: number, y: number, actions: WorkerActions, onClose?: () => void) {
   closeMenu();
   const w = store.workers.get(id);
   if (!w) return;
@@ -33,6 +38,7 @@ export function openWorkerMenu(host: HTMLElement, id: string, x: number, y: numb
   ].filter((x): x is HTMLButtonElement => !!x);
   menu = h('div.px-panel.px-menu', { role: 'menu', 'aria-label': `${w.name}` }, h('div.px-menu-title', {}, w.name), ...items);
   host.append(menu);
+  closed = onClose;
   const r = host.getBoundingClientRect();
   menu.style.left = `${Math.min(x, r.width - menu.offsetWidth - 8)}px`;
   menu.style.top = `${Math.min(y, r.height - menu.offsetHeight - 8)}px`;

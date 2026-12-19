@@ -59,7 +59,6 @@ Under Settings, **View App** opens the running app and **Edit in Studio Pro** op
 
 - **1D** for daily work. It shows the most, on any screen, phone included.
 - **2D** to see who is busy at a glance, with a team-room feel. **N** jumps to the next agent that needs you.
-
-The 3D and Retro views are gone; see [The two views](../concepts/views.md).
+- **3D** (the 2D Office view's **⋯ › View in 3D**) to turn the same floor round in three dimensions; it needs WebGL. The old walk-around 3D and Retro views are gone; see [The views](../concepts/views.md).
 
 ![The 2D view](../images/office-2d.png)

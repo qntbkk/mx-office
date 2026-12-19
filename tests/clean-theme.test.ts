@@ -20,7 +20,7 @@ test('the two Clean themes come after the two Portal ones (Portal is the default
 });
 
 test('every page that sets the theme before it draws knows every theme', () => {
-  for (const page of ['lite.html', 'pixel.html', 'home.html']) {
+  for (const page of ['lite.html', 'pixel.html', 'office3d.html', 'home.html']) {
     const html = readFileSync(path.join(root, 'src/client', page), 'utf8');
     const script = html.match(/<script>try\{var t=localStorage\.getItem\("agent-office\.color-theme"\);(.*?)<\/script>/)?.[1];
     assert.ok(script, `${page} has its early theme script`);
@@ -106,7 +106,7 @@ test('an emoji-only button gets a line icon, whatever selector or skin tone it h
 });
 
 test('a browser that has never picked a theme gets Portal (since release 26; tests/portal-theme.test.ts), not Clean', () => {
-  for (const f of ['docs', 'firm', 'home', 'lite', 'm', 'pixel']) {
+  for (const f of ['docs', 'firm', 'home', 'lite', 'm', 'pixel', 'office3d']) {
     const html = readFileSync(path.join(root, 'src/client', `${f}.html`), 'utf8');
     assert.doesNotMatch(html, /"clean-dark":"clean-light"/, f);
     assert.match(html, /"portal-dark":"portal-light"/, f);

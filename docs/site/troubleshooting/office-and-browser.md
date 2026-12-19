@@ -25,7 +25,15 @@ This was a bug (the team hook broke project start-up) and is fixed. If it happen
 
 - Use the **1D** view for daily work; the 2D Office view is for looking at the project.
 - Make the browser use the fast GPU. On the office laptop, Edge is set to the NVIDIA GPU (Windows Settings → Display → Graphics).
-- The 3D and Retro views (and `?gfx=`) are gone: an old `/?view=3d` link opens the 1D view.
+- The old 3D and Retro views (and `?gfx=`) are gone: an old `/?view=3d` link opens the 1D view.
+
+## The 3D view opens the 2D Office view instead
+
+The [3D view](../concepts/views.md#the-3d-view) (`/office3d`) says why and opens the 2D Office view when it can't draw in 3D:
+
+- **WebGL 2 is off or not supported.** The 3D view needs WebGL 2; WebGL 1 alone (common in remote desktops and virtual machines, or on a graphics card the browser has blocklisted) isn't enough. Check `chrome://gpu` or `edge://gpu` (WebGL2 should say *Hardware accelerated*), turn on *Use graphics acceleration when available* in the browser's settings, and update the graphics driver.
+- **Your system asks for less motion.** Turn off *Animation effects* (Windows) or *Reduce motion* (macOS), or add `&fallback=off` to the address.
+- **It drew too slowly** (under 20 frames a second for about 3 seconds) **or the graphics card stopped drawing it.** Make the browser use the fast GPU, as above, close other 3D apps, or use the 2D Office view.
 
 ## The desktop app won't start again after Quit
 

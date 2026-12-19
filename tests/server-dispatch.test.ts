@@ -140,7 +140,7 @@ before(async () => {
     execFileSync('git', args, { cwd: project });
   }
   // A client bundle of its own, so the test needn't build one.
-  for (const page of ['index', 'login', 'claim', 'join', 'home', 'lite', 'pixel', 'docs']) writeFileSync(path.join(publicDir, `${page}.html`), `<!doctype html><title>${page}</title>`);
+  for (const page of ['index', 'login', 'claim', 'join', 'home', 'lite', 'pixel', 'office3d', 'docs']) writeFileSync(path.join(publicDir, `${page}.html`), `<!doctype html><title>${page}</title>`);
   writeFileSync(path.join(publicDir, 'favicon.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/>');
   writeFileSync(path.join(publicDir, 'assets', 'app.js'), 'export {};\n');
   // The docs site's bundle and a picture, as the build writes them (vite.config.ts).
@@ -199,6 +199,7 @@ test('answers the open routes before anyone signs in', async () => {
   assert.equal((await get('/api/home/overview')).status, 401);
   assert.equal((await get('/lite')).headers.get('location'), '/login?next=/lite');
   assert.equal((await get('/pixel')).headers.get('location'), '/login?next=/pixel');
+  assert.equal((await get('/office3d')).headers.get('location'), '/login?next=/office3d');
   // The docs are behind the sign-in too, and signing in comes back to the page asked for.
   assert.equal((await get('/docs')).headers.get('location'), '/login?next=/docs');
   assert.equal((await get('/docs/get-started/quick-start')).headers.get('location'), '/login?next=/docs/get-started/quick-start');
@@ -262,6 +263,7 @@ test('answers the signed-in routes', async () => {
     assert.equal(typeof f.prsOpen, 'number');
   }
   assert.match(await (await get('/pixel', me)).text(), /<title>pixel<\/title>/);
+  for (const p of ['/office3d', '/office3d.html']) assert.match(await (await get(p, me)).text(), /<title>office3d<\/title>/, p);
   // Every address under /docs is the docs page, which draws it; its bundle and pictures are files.
   for (const p of ['/docs', '/docs/', '/docs/get-started/quick-start', '/docs/no-such-page', '/docs.html']) assert.match(await (await get(p, me)).text(), /<title>docs<\/title>/, p);
   const site = await get('/docs/site.json', me);
