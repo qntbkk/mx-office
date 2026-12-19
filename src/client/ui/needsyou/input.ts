@@ -21,6 +21,7 @@ import { brainFeedMessage, brainNeed, onBrainChanged } from '../portfolios/feed'
 import { designFeedMessage, designNeed, onDesignChanged } from '../design/feed';
 import { claudeAuthFeedMessage, claudeAuthNeed, onClaudeAuthChanged } from '../claude-auth/feed';
 import { marketplaceFeedMessage, marketplaceNeed, onMarketplaceChanged } from '../marketplace/feed';
+import { blockersFeedMessage, blockersNeed, onBlockersChanged } from '../blockers/feed';
 
 /** What a page knows that the feeds don't. */
 export type PageNeeds = Partial<Pick<NeedsInput, 'setup' | 'live' | 'firm' | 'studio' | 'budget'>>;
@@ -47,6 +48,7 @@ export function pageNeedsInput(floor: string | undefined, roster: RosterView | u
     design: designNeed(floor),
     marketplace: marketplaceNeed(floor),
     claude: claudeAuthNeed(),
+    blockers: blockersNeed(floor),
   });
 }
 
@@ -61,6 +63,7 @@ export function onNeedsFeeds(fn: () => void): void {
   onDesignChanged(fn);
   onMarketplaceChanged(fn);
   onClaudeAuthChanged(fn);
+  onBlockersChanged(fn);
 }
 
 /** Hands every message from the office to each feed (they fetch again when the audit log says theirs changed). */
@@ -76,4 +79,5 @@ export function needsFeedsMessage(msg: ServerMsg): void {
   designFeedMessage(msg);
   marketplaceFeedMessage(msg);
   claudeAuthFeedMessage(msg);
+  blockersFeedMessage(msg);
 }

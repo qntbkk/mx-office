@@ -242,6 +242,8 @@ export class Vault {
     const had = !!this.data.entries[id];
     this.forgetOld(id);
     delete this.data.entries[id];
+    // its last Test goes too: a fingerprint of a value that is gone is nothing to keep
+    if (this.data.checks[id]) delete this.data.checks[id];
     this.plain.delete(id);
     this.unreadable.delete(id);
     if (had) this.save();

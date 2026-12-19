@@ -81,6 +81,7 @@ const KIND_WORDS: Record<NeedKind, [string, string]> = {
   design: ['design system', 'design systems'],
   marketplace: ['Marketplace request', 'Marketplace requests'],
   claude: ['Claude sign-in', 'Claude sign-in'],
+  blocker: ['office blocker', 'office blockers'],
   delivery: ['answer unconfirmed', 'answers unconfirmed'],
 };
 

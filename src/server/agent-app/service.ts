@@ -61,6 +61,10 @@ export interface AgentAppDeps {
   freeMemory?(): Promise<number>;
   /** A start settled (ready, or failed): recorded as the commit's "app start" check (./checks.ts). */
   onSettled?(e: AgentApp): void;
+  /** Why the office refuses every agent's start now (an office-owned blocker, blockers/), checked before anything else. */
+  refuse?(floorId: string, worker: { id: string; name: string }): string | undefined;
+  /** A start failed (not stopped on purpose), with its error: the office's login test may have found its own credential failing. */
+  onFailed?(e: AgentApp, err: Error): void;
   now?(): number;
   leftovers?: LeftoverDeps;
   idleMs?: number;
@@ -175,6 +179,9 @@ export class AgentApps {
   async start(floorId: string, worker: { id: string; name: string }, commit: string, opts: { constants?: unknown } = {}): Promise<AgentAppView | string> {
     const floorDir = this.d.floorDir(floorId);
     if (!floorDir) return 'No such project';
+    // Blocked for every agent (the office can't log in to PostgreSQL): said at once, nothing built, no login tried.
+    const blocked = this.d.refuse?.(floorId, worker);
+    if (blocked) return blocked;
     const key = keyOf(floorId, worker.id);
     const had = this.apps.get(key);
     const asked = requestKey(parseRequested(opts.constants).constants);
@@ -231,7 +238,14 @@ export class AgentApps {
       e.phase = undefined;
       await this.cleanup(e);
       // Stopped or replaced on purpose isn't a failed start.
-      if (!stopped) this.settled(e);
+      if (!stopped) {
+        this.settled(e);
+        try {
+          this.d.onFailed?.(e, err as Error);
+        } catch {
+          // Telling the office is a convenience.
+        }
+      }
     }
   }
 

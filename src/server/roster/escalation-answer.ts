@@ -27,6 +27,7 @@ import type { TeamFloor } from './types.js';
 import { NO_WORK_REQUIRED } from '../../shared/task-links.js';
 import { primaryAnswer } from '../../shared/followthrough.js';
 import { recordLine } from '../../shared/recorded-answer.js';
+import { redactSecrets } from '../../shared/secret-text.js';
 
 type Resolution = NonNullable<Escalation['resolution']>;
 
@@ -66,7 +67,8 @@ function readAnswer(e: Escalation, a: EscalationAnswer): { verdict: EscalationVe
     if (a.outcome === 'done' && kind !== 'hands-on') return "I've done it is only for a hands-on action";
     verdict = OUTCOME_VERDICT[a.outcome].verdict;
   }
-  const own = typeof a.raw === 'string' ? a.raw.replace(/\r\n?/g, '\n').trim().slice(0, 4000) : '';
+  // A password or token typed into the answer never reaches the roster, the answer store, the dispatch, the chat, the audit or the agent (shared/secret-text.ts).
+  const own = typeof a.raw === 'string' ? redactSecrets(a.raw.replace(/\r\n?/g, '\n').trim().slice(0, 4000)).text : '';
   const text = a.outcome === 'done' ? own || OUTCOME_VERDICT.done.text : a.outcome === 'noted' ? OUTCOME_VERDICT.noted.text : own;
   if (verdict === 'reply' && !text) return 'Write your reply';
   if (verdict === 'reject' && !text) return 'Say why it is rejected';

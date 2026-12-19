@@ -21,6 +21,7 @@ import type { TeamFloor } from '../roster/types.js';
 import { phonePrompt, phoneTag } from './prompt.js';
 import { replyFromFile } from './reply.js';
 import { fileReplyAsks } from '../roster/reply-asks.js';
+import { redactSecrets } from '../../shared/secret-text.js';
 
 /** A reply not seen this long after the message is given up on. */
 export const PENDING_MS = 12 * 3_600_000;
@@ -103,7 +104,9 @@ export class Phone {
     return { in: 'thread', thread: p.thread, agents: t ? threadAgents(t) : [], ...(esc ? { escalationId: esc } : {}) };
   }
 
-  async send(ask: SendAsk): Promise<SendResult> {
+  async send(asked: SendAsk): Promise<SendResult> {
+    // A password or token in the message is taken out before anything routes, types, resolves or keeps it (shared/secret-text.ts).
+    const ask = { ...asked, text: redactSecrets(asked.text).text };
     const floor = this.deps.floor(ask.floor);
     if (!floor) return { ok: false, why: 'No such project', status: 404 };
     const place = this.place(floor, ask.place);

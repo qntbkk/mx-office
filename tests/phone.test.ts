@@ -185,6 +185,20 @@ test('sending: held until the turn is over, by the person, recorded and kept as 
   assert.deepEqual(t.phone.pendingOn(t.floor.id).map((p) => p.workerId), [pm]);
 });
 
+test('sending: a password typed into a message is taken out before it is typed to the agent or kept in the chatter', async () => {
+  const t = setup();
+  const pm = await hire(t, 'pm');
+  const r = await t.phone.send({ floor: t.floor.id, text: 'postgres password: Abc123', place: { in: 'dm', workerId: pm }, by: 'Sam', admin: false });
+  assert.ok(r.ok);
+  const typed = t.floor.prompts.at(-1)!;
+  assert.equal(typed.id, pm);
+  assert.doesNotMatch(typed.text, /Abc123/);
+  assert.match(typed.text, /secret removed/);
+  const kept = new ChatterFile(t.dataDir, t.floor.id).messages().filter((m) => m.kind === 'message');
+  assert.ok(kept.length);
+  for (const m of kept) assert.doesNotMatch(m.text, /Abc123/);
+});
+
 test('sending goes through a reached spend cap (a person’s message), wakes an asleep agent, and is refused with a reason when nobody can take it', async () => {
   const t = setup();
   const pm = await hire(t, 'pm');

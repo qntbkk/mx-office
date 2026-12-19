@@ -17,6 +17,8 @@ import { recordAgentCheck } from './checks.js';
 import { mxcliFor } from '../testing/mxcli-tool.js';
 import { playSeed, type JourneyDeps } from './journey.js';
 import { AgentApps } from './service.js';
+import { blockersOf } from '../blockers/office.js';
+import { isDbLoginFailure, staleLoginError } from '../app-instance/db-diagnose.js';
 
 type Deps = Pick<Ctx, 'cfg' | 'floors'>;
 
@@ -43,7 +45,10 @@ export function agentAppsOf(ctx: Deps): AgentApps {
         const apps = liveAppsIfMade(ctx as Ctx);
         return apps ? liveAppBuilding(ctx.floors.values(), (f) => apps.peek(f)?.status, s.floorId) : undefined;
       };
-      const app = await startAppInstance({ floorId: s.floorId, floorDir: s.floorDir, commit: s.commit, purpose: s.purpose, dataDir, cfg: c, mxcli: resolveCommand(c.mxcli), taken: () => liveAppsIfMade(ctx as Ctx)?.takenPorts() ?? [], busy, signal: s.signal, progress: s.progress, onPhase: s.onPhase, constants: s.constants, secrets: s.secrets });
+      const app = await startAppInstance({ floorId: s.floorId, floorDir: s.floorDir, commit: s.commit, purpose: s.purpose, dataDir, cfg: c, mxcli: resolveCommand(c.mxcli), taken: () => liveAppsIfMade(ctx as Ctx)?.takenPorts() ?? [], busy, signal: s.signal, progress: s.progress, onPhase: s.onPhase, constants: s.constants, secrets: s.secrets }).catch((err: unknown) => {
+        // A login failure with a login changed while this start built (a save in Connections): "start again", no blocker card.
+        throw staleLoginError(err, liveAppConfig(dataDir).db);
+      });
       return Object.assign(app, { workspace: instanceDir(dataDir, s.floorId, s.purpose) });
     },
     users: async (dir, commit, runtimeLog, generated) => {
@@ -68,6 +73,11 @@ export function agentAppsOf(ctx: Deps): AgentApps {
         status: e.state === 'ready' ? 'passed' : 'error',
         detail: e.state === 'ready' ? `answered at ${e.instance?.url ?? '?'}${e.instance?.timing?.ms ? ` after ${Math.round(e.instance.timing.ms / 1000)} s` : ''}` : (e.why ?? 'it did not start'),
       }).catch(() => undefined),
+    // The office can't log in to PostgreSQL: one office-owned card, and every agent's start refused at once until its own test passes (blockers/).
+    refuse: (floorId, w) => blockersOf(ctx).refuse(floorId, w),
+    onFailed: (e, err) => {
+      if (isDbLoginFailure(err)) blockersOf(ctx).raise(e.floorId, 'db-login', err.message, { id: e.workerId, name: e.worker });
+    },
     dropDatabases: async (floorId, purpose) => {
       await dropLeftovers(realPsql, liveAppConfig(dataDir).db, instanceDbStem(floorId, purpose));
     },

@@ -1,7 +1,7 @@
 import './connections.css';
 /**
  * 🔌 Connections: the office's credentials (the agents' and admin GitHub tokens, the Mendix token, the
- * Jev key, the office password), the git / gh check, the office's folders and the worktree cleanup, for
+ * Jev key, the live apps' PostgreSQL login, the office password), the git / gh check, the office's folders and the worktree cleanup, for
  * admins. A window of its own (☰ → Connections, the home page, the wizard) and a pane of ⚙️ Settings.
  * It talks to the office over plain fetches (server/http/routes/connections.ts) and never holds a
  * secret: what it shows comes back as statuses and masked tails.
@@ -13,6 +13,7 @@ import { credentialCard, type Run } from './cards';
 import { pathsSection, sweepSection, toolsSection } from './extras';
 import { phoneAccessSection } from '../phone-access';
 import { claudeAuthSection } from '../claude-auth/section';
+import { pgConnectionSection } from '../pg-connection/section';
 
 export interface ConnectionsPanel {
   el: HTMLElement;
@@ -60,6 +61,8 @@ export function connectionsPanel(focus?: CredentialId | 'paths' | 'tools'): Conn
   const phone = phoneAccessSection();
   // 🔑 Claude for agents keeps its own state too (ui/claude-auth/).
   const claude = claudeAuthSection();
+  // 🐘 PostgreSQL (live apps) too (ui/pg-connection/).
+  const postgres = pgConnectionSection();
   const paint = () => {
     if (!view) return;
     const v = view;
@@ -71,6 +74,7 @@ export function connectionsPanel(focus?: CredentialId | 'paths' | 'tools'): Conn
       importBanner(v, run, result) ?? '',
       h('h3.cx-h', {}, '🔑 Credentials'),
       claude,
+      postgres,
       ...v.credentials.map((c) => credentialCard(c, v, run, focus)),
       h('h3.cx-h', {}, '🧰 Setup'),
       tools,

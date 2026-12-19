@@ -2,7 +2,8 @@
 // app's (`<project>_live`, liveapp/config.ts databaseName), made by `mxcli run --ensure-db` on the first
 // start and dropped again when the instance stops. Leftovers of a run the office never finished (a crash,
 // a kill) are dropped before the next one of the same purpose starts. psql runs off the event loop with
-// PGPASSWORD in its environment, never on its command line; nothing here prints the password.
+// PGPASSWORD in its environment, never on its command line (and -w: it never waits for one typed); nothing
+// here prints the password.
 
 import { randomBytes } from 'node:crypto';
 import path from 'node:path';
@@ -37,22 +38,37 @@ export function instanceDbName(floorId: string, purpose: string, rand = () => ra
   return name;
 }
 
-/** The real psql (PostgreSQL's bin folder found the way the live app finds it). */
-export const realPsql: Psql = async (sql, db) => {
+/** A psql (PostgreSQL's bin folder found the way the live app finds it) that waits `connectS` for the server and `timeoutMs` in all. */
+export const psqlRunner = (connectS = 10, timeoutMs = 60_000): Psql => async (sql, db) => {
   const bin = pgBinDir();
   const exe = bin ? path.join(bin, process.platform === 'win32' ? 'psql.exe' : 'psql') : 'psql';
   try {
-    const { stdout } = await execFileOffP(exe, ['-h', db.host, '-p', String(db.port), '-U', db.user, '-d', 'postgres', '-At', '-v', 'ON_ERROR_STOP=1', '-c', sql], {
-      env: { ...process.env, PGPASSWORD: db.password, PGCONNECT_TIMEOUT: '10' },
-      timeout: 60_000,
+    const { stdout } = await execFileOffP(exe, ['-h', db.host, '-p', String(db.port), '-U', db.user, '-d', 'postgres', '-w', '-At', '-v', 'ON_ERROR_STOP=1', '-c', sql], {
+      env: { ...process.env, PGPASSWORD: db.password, PGCONNECT_TIMEOUT: String(connectS) },
+      timeout: timeoutMs,
       windowsHide: true,
     });
     return stdout;
   } catch (err) {
     const e = err as OffError;
-    throw new Error(`psql: ${(e.stderr || e.message || '').trim().split('\n').slice(-1)[0]?.replaceAll(db.password, '***') ?? 'failed'}`);
+    throw new Error(`psql: ${maskPassword((e.stderr || e.message || '').trim().split('\n').slice(-1)[0] ?? '', db.password) || 'failed'}`);
   }
 };
+
+/** The real psql. */
+export const realPsql: Psql = psqlRunner();
+
+/**
+ * `text` with the password masked (***). The built-in default ("postgres", known to everyone) is left alone, or
+ * every user name "postgres" in a log would be masked too; a password of a few characters is masked only where
+ * it stands alone, or every such letter of every line would be.
+ */
+export function maskPassword(text: string, password: string | undefined): string {
+  if (!password || password === 'postgres') return text;
+  if (password.length >= 6) return text.replaceAll(password, '***');
+  const esc = password.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return text.replace(new RegExp(`(?<![\\w])${esc}(?![\\w])`, 'g'), '***');
+}
 
 /** Drops a database the instance made (and nothing else: only names of the instance shape). */
 export async function dropDb(psql: Psql, db: DbConn, name: string): Promise<void> {

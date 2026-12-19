@@ -1,6 +1,6 @@
 // How a start of an office-run app instance (./index.ts) is followed: which phase mxcli is in from what it
 // prints, how long each took, which failures are worth exactly one more try, and what a failure says (the
-// phase, why, and what to do). Pure but for the one `mxcli run --help` a flag probe asks (cached).
+// phase, why, and what to do). Pure but for the `mxcli run --help` the flag probes ask (cached).
 //
 // Two failures are transient and get one more try, never more:
 //   * the runtime couldn't bind its port ("Runtime port '8110' is already in use", after which the runtime
@@ -124,21 +124,38 @@ export function bootFailure(phase: BootPhase, phaseMs: number, why: string, logF
 
 const flagCache = new Map<string, { mtime: number; ok: boolean }>();
 
-/** Whether this mxcli takes `--web-client-timeout` (mxcli.org: `mxcli run`; older builds have a fixed 5 min). */
-export function supportsWebClientTimeout(mxcli: string, timeoutMs = 20_000): Promise<boolean> {
+/** Whether `mxcli run --help` says something `re` finds (cached per mxcli and question while the file is unchanged). */
+function runHelpSays(mxcli: string, key: string, re: RegExp, timeoutMs: number): Promise<boolean> {
   let mtime = 0;
   try {
     mtime = statSync(mxcli).mtimeMs;
   } catch {
     // A name on PATH: asked every time (once a start).
   }
-  const had = flagCache.get(mxcli);
+  const at = `${key}\0${mxcli}`;
+  const had = flagCache.get(at);
   if (had && mtime && had.mtime === mtime) return Promise.resolve(had.ok);
   return new Promise((resolve) => {
     execFile(mxcli, ['run', '--help'], { timeout: timeoutMs, windowsHide: true, maxBuffer: 4 * 1024 * 1024, env: { ...process.env, NO_COLOR: '1' } }, (_err, stdout, stderr) => {
-      const ok = /--web-client-timeout\b/.test(`${stdout ?? ''}${stderr ?? ''}`);
-      if (mtime) flagCache.set(mxcli, { mtime, ok });
+      const ok = re.test(`${stdout ?? ''}${stderr ?? ''}`);
+      if (mtime) flagCache.set(at, { mtime, ok });
       resolve(ok);
     });
   });
+}
+
+/** Whether this mxcli takes `--web-client-timeout` (mxcli.org: `mxcli run`; older builds have a fixed 5 min). */
+export function supportsWebClientTimeout(mxcli: string, timeoutMs = 20_000): Promise<boolean> {
+  return runHelpSays(mxcli, 'web-client-timeout', /--web-client-timeout\b/, timeoutMs);
+}
+
+/** The variable the database password reaches mxcli in, when it takes `--db-password @env:NAME`. */
+export const DB_PASSWORD_ENV = 'AGENT_OFFICE_INSTANCE_DB_PASSWORD';
+
+/**
+ * Whether this mxcli reads `--db-password @env:NAME` (newer builds: "@env:VAR or @file:path reads it from an
+ * environment variable … keeping it off the command line"). An older one would take "@env:…" as the password itself.
+ */
+export function supportsDbPasswordEnv(mxcli: string, timeoutMs = 20_000): Promise<boolean> {
+  return runHelpSays(mxcli, 'db-password-env', /--db-password\b[^\n]*@env:/, timeoutMs);
 }

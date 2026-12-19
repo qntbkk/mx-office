@@ -22,6 +22,15 @@ export interface Who {
 
 const short = (sha: string) => sha.slice(0, 7);
 
+/**
+ * The live database's login for the guard's dumps and checks, read at every use (liveAppConfig's precedence), not once
+ * at start: a login saved in 🔌 Connections, a fixed live-app.json or Forget saved counts at once, like the app starts.
+ */
+export const livePg =
+  (dataDir: string): NonNullable<GuardDeps['pg']> =>
+  (floorId, env) =>
+    env === ENV_LIVE ? { ...liveAppConfig(dataDir).db, database: databaseName(floorId), bin: pgBinDir() } : undefined;
+
 export class DataImpact {
   readonly guard: DataImpactGuard;
   private dumping = new Map<string, Promise<DumpRecord>>();
@@ -32,10 +41,9 @@ export class DataImpact {
     private ctx: Deps,
     private opts: { pg?: GuardDeps['pg']; takeDump?: typeof takeDump } = {},
   ) {
-    const cfg = liveAppConfig(ctx.cfg.dataDir);
     this.guard = new DataImpactGuard({
       dataDir: ctx.cfg.dataDir,
-      pg: opts.pg ?? ((floorId, env) => (env === ENV_LIVE ? { ...cfg.db, database: databaseName(floorId), bin: pgBinDir() } : undefined)),
+      pg: opts.pg ?? livePg(ctx.cfg.dataDir),
       changed: (floorId) => this.listeners.forEach((fn) => fn(floorId)),
     });
   }

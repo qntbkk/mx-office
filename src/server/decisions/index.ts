@@ -19,6 +19,7 @@ import { SplitsStore } from './store.js';
 import { checkFor, runCheck, type CheckResult } from './check.js';
 import { closeDuplicates, type CloseRequest } from './duplicates.js';
 import { allowCommand, keepBlocked } from './permission.js';
+import { redactSecrets } from '../../shared/secret-text.js';
 
 export type DecisionAction = 'separate' | 'answer' | 'noted' | 'done' | 'cant-now' | 'resolved' | 'still-needed' | 'close-duplicates' | 'allow-command' | 'keep-blocked';
 export const DECISION_ACTIONS: readonly DecisionAction[] = ['separate', 'answer', 'noted', 'done', 'cant-now', 'resolved', 'still-needed', 'close-duplicates', 'allow-command', 'keep-blocked'];
@@ -96,7 +97,8 @@ export class DecisionsService {
     // Answered meanwhile: a 409 with its state when the page said what it saw.
     if (e.status !== 'open') return a.expectedRev !== undefined ? { error: 'This decision changed since you opened it', status: 409, current: { decision: `esc:${e.id}`, rev: e.resolution?.answerRev ?? 1, state: `answered by ${e.resolution?.by ?? 'someone'}` } } : fail(`Already answered by ${e.resolution?.by ?? 'someone'}`);
     const others = (a.others ?? []).map((id) => all.find((x) => x.id === id && x.status === 'open' && x.id !== e.id)).filter((x): x is NonNullable<typeof x> => !!x);
-    const text = typeof a.text === 'string' ? a.text.slice(0, 4000) : '';
+    // Secrets typed into a card's words are taken out before anything stores or sends them (shared/secret-text.ts).
+    const text = typeof a.text === 'string' ? redactSecrets(a.text.slice(0, 4000)).text : '';
     const answered = (r: AnswerResult): ActError => (r.ok ? undefined : { error: r.error, status: r.status, ...(r.current ? { current: r.current } : {}) });
     const ans = (id: string, x: Omit<EscalationAnswer, 'by'>): { id: string } & EscalationAnswer => ({ id, by, ...x });
     // An answer on a card answers every escalation it folds, as one group (a dispatch per member, roster/escalation-answer.ts).

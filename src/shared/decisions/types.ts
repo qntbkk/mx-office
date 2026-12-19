@@ -11,6 +11,7 @@ import type { DuplicateGroup } from './duplicates.js';
 import type { DecisionArtifact } from './artifact.js';
 import type { EscalationTrigger } from '../roster/autonomy.js';
 import type { MarketplaceCard } from './marketplace.js';
+import type { BlockerCard } from './blocker.js';
 
 /**
  * decision: only you can choose (options, Reply in my words, Ask the lead). hands-on: something only a
@@ -106,6 +107,8 @@ export interface DecisionCard {
   trigger?: EscalationTrigger;
   /** A Marketplace request (./marketplace.ts): Download and add, Use a package file…, Decline. */
   marketplace?: MarketplaceCard;
+  /** An office-owned blocker (./blocker.ts): Re-check now, Set it in Connections. */
+  blocker?: BlockerCard;
   /** The compact row (NeedItem) for the strip, the phone and Teams. */
   need: NeedItem;
 }

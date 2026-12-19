@@ -27,6 +27,7 @@ import { decisionsOf } from '../decisions/index.js';
 import { portfoliosOf } from '../portfolios/index.js';
 import { designOf } from '../design/index.js';
 import { marketplaceOf } from '../marketplace/index.js';
+import { blockersOf } from '../blockers/office.js';
 import { claudeAuthView } from '../claude-auth/index.js';
 import { liveAppsIfMade } from '../liveapp/index.js';
 import type { AsksNeed } from '../../shared/asks.js';
@@ -106,6 +107,7 @@ export async function floorNeeds(ctx: Ctx, floor: Floor, now = Date.now()): Prom
     marketplace: await marketplaceOf(ctx).view(floor.id, true).catch(() => undefined),
     // Office-wide: posted with the first project only, so one alert is one post.
     claude: ctx.floors.values().next().value === floor ? claudeAuthView(false) : undefined,
+    blockers: { floor: floor.id, blockers: blockersOf(ctx).view(floor.id), admin: false },
   });
   // Answers whose delivery the office couldn't confirm: the Command Center draws their cards from the dispatch
   // feed; the tray, Home, Teams and pushes count them here as needing intervention.

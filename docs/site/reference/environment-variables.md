@@ -68,7 +68,7 @@ Set these before starting the office (the launcher sets the main ones). Values t
 
 ## Live app
 
-These can also go in `<office data>/live-app.json`; the environment wins.
+These can also go in `<office data>/live-app.json`; the environment wins (an empty variable counts as not set), and a database login saved in 🔌 Connections › PostgreSQL (live apps) wins over both. The file may start with a UTF-8 byte order mark; one that isn't valid JSON is ignored and said (on the console, first-run setup's PostgreSQL row and a failed app start), never quietly replaced by the defaults. The office passes its own database password to every app start, so `PGPASSWORD`, `pgpass.conf` and `PATH` don't change which password is used.
 
 | Variable | Default |
 |---|---|

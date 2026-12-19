@@ -1,7 +1,8 @@
 // An office-run app instance: the office's own copy of a project's app at one exact commit, for work the
 // office does itself (walkthrough recordings now; office-run `mxcli test` runs next), never the person's
 // 🌐 Live app and never its database. It is what the live app does (liveapp/app.ts: `mxcli run --local`
-// with the PostgreSQL of liveAppConfig, the password masked in the log and given as PGPASSWORD, three free
+// with the PostgreSQL of liveAppConfig, the password masked in the log and given as PGPASSWORD (and to mxcli as
+// `--db-password @env:…` when it reads that, else on its command line as the live app does), three free
 // ports, the project's mxbuild) with these differences:
 //   * its files are a workspace of the office's own (./workspace.ts: <data>/testing/work/<project>/
 //     instance-<purpose>, from the project's git objects; nothing in the project's folder changes), kept
@@ -15,7 +16,9 @@
 //     again on a new database (a caller that needs several clean starts). An office that exits takes them along.
 //   * it may run with constants for that run only (`constants`: mxcli's `--constant Module.Name=value`, from
 //     ./constants.ts), never written to the model; a generated seed password among them is masked in the log.
-// Each start reports its phases as they come (`onPhase`) and leaves its timing (`timing`) behind.
+// Each start reports its phases as they come (`onPhase`) and leaves its timing (`timing`) behind. A start that
+// fails at the database tests the office's own login once and says that in the office's words (./db-diagnose.ts),
+// never mxcli's "set PGPASSWORD" hint: the office's password is the only one that counts.
 // mxcli, mxbuild and the runtime are child processes; the office only coordinates. Whoever starts one gets
 // its address; the credentials stay here.
 
@@ -30,10 +33,11 @@ import { linuxMxbuildIn, linuxMxbuildMessage, pickMxbuild, supportsMxbuildPath, 
 import { pickPorts } from '../liveapp/ports.js';
 import { killTreeNow, pgBinDir, startTree, stopTree } from '../liveapp/process.js';
 import { floorToolkitEnv } from '../toolkit-env.js';
-import { BootClock, bootFailure, MXCLI_BUNDLE_LIMIT_MS, supportsWebClientTimeout, transientOfLine, WEB_CLIENT_TIMEOUT, WEB_CLIENT_TIMEOUT_MS, type Transient } from './boot.js';
+import { BootClock, bootFailure, DB_PASSWORD_ENV, MXCLI_BUNDLE_LIMIT_MS, supportsDbPasswordEnv, supportsWebClientTimeout, transientOfLine, WEB_CLIENT_TIMEOUT, WEB_CLIENT_TIMEOUT_MS, type Transient } from './boot.js';
 import { supportsConstantFlag } from './constants.js';
 import { NO_CONSTANT_FLAG } from '../../shared/instance-constants.js';
-import { dropDb, dropLeftovers, instanceDbName, instanceDbStem, realPsql, type Psql } from './db.js';
+import { dropDb, dropLeftovers, instanceDbName, instanceDbStem, maskPassword, realPsql, type Psql } from './db.js';
+import { diagnoseDbLogin, loginError } from './db-diagnose.js';
 import { clearRunData, markWorkspace, prepareWorkspace, sweepWorkspaces } from './workspace.js';
 
 export interface InstanceSpec {
@@ -59,10 +63,11 @@ export interface InstanceSpec {
   progress?(line: string): void;
   /** Each boot phase as it starts, with when (the caller shows the elapsed time). */
   onPhase?(phase: BootPhase, at: number): void;
-  /** Stand-ins for tests: psql, the mxbuild pick and the --web-client-timeout probe. */
+  /** Stand-ins for tests: psql, the mxbuild pick, the --web-client-timeout probe and the `--db-password @env:` one. */
   psql?: Psql;
   mxbuild?: { pick(mpr: string, floorEnv: Record<string, string>): MxbuildPick; supportsFlag(mxcli: string): Promise<boolean> };
   webClientTimeout?(mxcli: string): Promise<boolean>;
+  dbPasswordEnv?(mxcli: string): Promise<boolean>;
   /** Constants for this run only (`Module.Name=value`, ./constants.ts): mxcli's `--constant`, never the model. */
   constants?: readonly string[];
   /** Values never written to the log (a generated seed password), masked like the database's. */
@@ -146,7 +151,7 @@ export async function startAppInstance(spec: InstanceSpec): Promise<AppInstance>
   const lines: string[] = [];
   const log = logAppender(logFile);
   const note = (line: string) => {
-    let l = db.password ? line.replaceAll(db.password, '***') : line;
+    let l = maskPassword(line, db.password);
     for (const s of spec.secrets ?? []) if (s) l = l.replaceAll(s, '***');
     lines.push(l.length > 400 ? `${l.slice(0, 400)}…` : l);
     if (lines.length > 40) lines.splice(0, lines.length - 40);
@@ -179,13 +184,23 @@ export async function startAppInstance(spec: InstanceSpec): Promise<AppInstance>
     await endChild();
     for (const p of ports) claimed.delete(p);
     ports = [];
-    if (dbMade) await dropDb(psql, db, dbName).catch((err: Error) => note(`couldn't drop ${dbName}: ${err.message}`));
+    const dropped = dbMade ? await dropDb(psql, db, dbName).then(() => true, (err: Error) => (note(`couldn't drop ${dbName}: ${err.message}`), false)) : true;
     inUse.delete(key);
-    note(`stopped; ${dbName || 'no database'} dropped (the workspace stays for the next run)`);
+    // "Dropped" only when it was: a database the office couldn't drop may be left behind (the next run of this purpose drops leftovers).
+    note(`stopped; ${!dbName ? 'no database' : dropped ? `${dbName} dropped` : `${dbName} left behind (couldn't drop it)`} (the workspace stays for the next run)`);
     await log.flush();
   };
   const onAbort = () => void stop();
   spec.signal?.addEventListener('abort', onAbort, { once: true });
+  /** A start mxcli failed at the database (not the office's own refusal before it: constants, ports), said in the office's words when its own login is the trouble (./db-diagnose.ts); else as it was. */
+  const explain = async (err: Error, phase: BootPhase, signal?: AbortSignal): Promise<Error> => {
+    if (stopped || signal?.aborted) return err;
+    const found = await diagnoseDbLogin({ db: { ...db, source: cfg.dbSource, fileProblem: cfg.fileProblem }, atDatabase: phase === 'database' && dbMade, said: `${err.message}\n${lines.join('\n')}`, psql: spec.psql }).catch(() => undefined);
+    if (!found) return err;
+    note(`the office's own login test: ${found.words}`);
+    // A login the office's own test found failing raises its one blocker card (blockers/, through agent-app/office.ts).
+    return loginError(found.words, found.login, db);
+  };
   const clock = new BootClock(spec.busy ? 'waiting' : 'workspace', Date.now, spec.onPhase);
   const sweep = sweepWorkspaces(spec.dataDir, dir).catch(() => []);
   try {
@@ -205,8 +220,10 @@ export async function startAppInstance(spec: InstanceSpec): Promise<AppInstance>
     if (left.length) note(`dropped what earlier runs left: ${left.join(', ')}`);
     if (spec.signal?.aborted) throw new Error(reasonOf(spec.signal));
     await takePorts();
+    // The password off mxcli's command line (where any process listing shows it) when this mxcli can read it from its environment.
+    const pwEnv = await (spec.dbPasswordEnv ?? supportsDbPasswordEnv)(mxcli).catch(() => false);
     const args = ['run', '--local', '-p', path.basename(mpr), '--app-port', '', '--admin-port', '', '--serve-port', ''];
-    args.push('--db-host', `${db.host.includes(':') ? `[${db.host}]` : db.host}:${db.port}`, '--db-user', db.user, '--db-password', db.password, '--db-name', dbName, '--ensure-db');
+    args.push('--db-host', `${db.host.includes(':') ? `[${db.host}]` : db.host}:${db.port}`, '--db-user', db.user, '--db-password', pwEnv ? `@env:${DB_PASSWORD_ENV}` : db.password, '--db-name', dbName, '--ensure-db');
     const floorEnv = floorToolkitEnv(spec.floorDir);
     const pick = (spec.mxbuild?.pick ?? pickMxbuild)(mpr, floorEnv);
     const extra: Record<string, string> = {};
@@ -226,7 +243,7 @@ export async function startAppInstance(spec: InstanceSpec): Promise<AppInstance>
       note(`constants for this run only: ${spec.constants.map((c) => c.slice(0, c.indexOf('='))).join(', ')}`);
     }
     const bundleLimit = longBundle ? WEB_CLIENT_TIMEOUT_MS : MXCLI_BUNDLE_LIMIT_MS;
-    const env = { ...floorEnv, ...extra, PGPASSWORD: db.password };
+    const env: Record<string, string> = { ...floorEnv, ...extra, PGPASSWORD: db.password, ...(pwEnv ? { [DB_PASSWORD_ENV]: db.password } : {}) };
     let current = args;
     const startOnce = async (signal: AbortSignal | undefined, progress: ((l: string) => void) | undefined, c: BootClock) => {
       // A retry may move the database (and the ports): what the next fresh start builds on.
@@ -264,11 +281,11 @@ export async function startAppInstance(spec: InstanceSpec): Promise<AppInstance>
         const was = dbName;
         const c = new BootClock('database', Date.now, onPhase);
         await endChild();
-        if (dbMade) await dropDb(psql, db, was).catch((err: Error) => note(`couldn't drop ${was}: ${err.message}`));
+        const dropped = dbMade ? await dropDb(psql, db, was).then(() => true, (err: Error) => (note(`couldn't drop ${was}: ${err.message}`), false)) : true;
         dbMade = false;
         await clearRunData(cwd);
         dbName = instanceDbName(spec.floorId, spec.purpose);
-        note(`=== fresh database: ${was} dropped, ${dbName} next`);
+        note(`=== fresh database: ${was} ${dropped ? 'dropped' : 'left behind'}, ${dbName} next`);
         const next = [...current];
         next[next.indexOf('--db-name') + 1] = dbName;
         current = next;
@@ -281,9 +298,10 @@ export async function startAppInstance(spec: InstanceSpec): Promise<AppInstance>
           note(`answering on ${ports[0]} (${dbName}) after ${durationWords(timing.ms)}`);
           await log.flush();
         } catch (err) {
-          note(`✖ ${(err as Error).message}`);
+          const e = await explain(err as Error, c.phase, signal);
+          note(`✖ ${e.message}`);
           await stop();
-          throw err;
+          throw e;
         } finally {
           signal?.removeEventListener('abort', onCancel);
         }
@@ -291,9 +309,10 @@ export async function startAppInstance(spec: InstanceSpec): Promise<AppInstance>
       stop,
     };
   } catch (err) {
-    note(`✖ ${(err as Error).message}`);
+    const e = await explain(err as Error, clock.phase, spec.signal);
+    note(`✖ ${e.message}`);
     await stop();
-    throw err;
+    throw e;
   }
 
   /** Three free ports (none of `avoid`), claimed so the live apps leave them alone. */
@@ -342,7 +361,7 @@ export async function startAppInstance(spec: InstanceSpec): Promise<AppInstance>
       if (signal?.aborted || stopped) throw new Error(reasonOf(signal));
     };
     const app = Number(args[args.indexOf('--app-port') + 1]);
-    note(`$ mxcli ${args.map((a, i) => (args[i - 1] === '--db-password' ? '***' : a)).join(' ')}`);
+    note(`$ mxcli ${args.map((a, i) => (args[i - 1] === '--db-password' && !a.startsWith('@env:') ? '***' : a)).join(' ')}`);
     if (!retried) progress?.(`Building @${spec.commit.slice(0, 7)} and starting it on a fresh database…`);
     lines.length = 0;
     const ch = startTree(mxcli, args, cwd, env, pgBinDir());

@@ -3,7 +3,8 @@
 // The worker's own hook token says who's asking (checked by officeWorkers before it hands over); the
 // escalation itself is read and judged against the floor's autonomy level by the roster
 // (roster/escalations.ts), which never refuses one for being below the threshold: it files it as FYI,
-// and joins it to an open one that asks the same (jeff-same.ts) instead of raising it twice.
+// and joins it to an open one that asks the same (jeff-same.ts) instead of raising it twice. One about an open
+// office-owned blocker (blockers/: the office can't log in to PostgreSQL) joins that card instead, even after an answer.
 
 import type http from 'node:http';
 import { readEscalationAsk, type Escalation } from '../../shared/roster/escalation.js';
@@ -14,6 +15,7 @@ import type { Ctx } from '../office/context.js';
 import { rosterOf, teamFloor } from '../roster/adapter.js';
 import { handAddReturned } from '../roster/handadd-gate.js';
 import { answeredNote } from '../roster/escalation-fold.js';
+import { joinBlocker } from '../blockers/office.js';
 
 export async function officeEscalate(ctx: Ctx, floor: Floor, me: WorkerInfo, body: unknown, res: http.ServerResponse) {
   const ask = readEscalationAsk(body);
@@ -21,6 +23,9 @@ export async function officeEscalate(ctx: Ctx, floor: Floor, me: WorkerInfo, bod
   // A Studio Pro hand-add with no `Tried:` section goes back to the agent, unraised (shared/roster/handadd.ts).
   const back = handAddReturned(teamFloor(ctx, floor), me, ask);
   if (back) return send(res, 200, { ok: true, returned: true, note: back });
+  // About an office-owned blocker that is open (the office can't log in to PostgreSQL): joined to its one card, nothing raised (blockers/).
+  const held = joinBlocker(ctx, floor.id, { id: me.id, name: me.name }, ask);
+  if (held) return send(res, 200, { ok: true, joined: true, blocker: held.kind, note: held.note });
   // The same ask already open (its title, or in other words in Jeff's judgement) is joined as a +1.
   const { escalation: e, joined, answered } = await rosterOf(ctx).escalations.raiseOrJoinJudged(teamFloor(ctx, floor), me, ask);
   // What it names is answered already (roster/escalation-fold.ts): told the answer, nothing raised.

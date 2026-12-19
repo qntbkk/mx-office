@@ -77,6 +77,8 @@ export function dotFiles(home: string, env: NodeJS.ProcessEnv = process.env): Re
     // Only ever in Connections (Claude for agents' gateway, claude-auth/).
     'claude-gateway': [],
     'web-push-key': [],
+    // Only ever in Connections (PostgreSQL (live apps), pg-connection/); its environment variable and file are liveAppConfig's.
+    postgres: [],
     password: [line(path.join(home, '.agent-office-password'))],
   };
 }
@@ -122,6 +124,7 @@ export function resolveCredential(id: CredentialId, deps: ResolveDeps = defaults
     case 'claude-gateway':
     case 'teams-webhook':
     case 'web-push-key':
+    case 'postgres':
     case 'password':
       return {};
   }
