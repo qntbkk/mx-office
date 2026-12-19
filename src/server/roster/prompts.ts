@@ -102,7 +102,7 @@ export function standupCompiledPrompt(date: string, pending: number, escalations
 /** To the Project Coordinator, the Project Manager's decisions on proposals since it was last told, in one message. */
 export function outcomesPrompt(decided: Proposal[]): string {
   const line = (p: Proposal) => {
-    const what = p.status === 'approved' ? `APPROVED${p.issue?.number ? ` → issue #${p.issue.number}` : p.issue?.dryRun ? ' (dry run: no issue made)' : ''}` : p.status === 'rejected' ? `REJECTED: ${p.reason ?? 'no reason given'}` : `CHANGE REQUESTED: ${p.reason ?? ''}`;
+    const what = p.status === 'approved' ? `APPROVED${p.issue?.number ? ` → issue #${p.issue.number}` : p.issue?.dryRun ? ' (dry run: no issue made)' : p.issue?.offGitHub ? ` (not on GitHub: no issue${p.taskId ? `; task ${p.taskId}` : ''})` : ''}` : p.status === 'rejected' ? `REJECTED: ${p.reason ?? 'no reason given'}` : `CHANGE REQUESTED: ${p.reason ?? ''}`;
     return `- ${p.by} (${p.team}), ${DECISION_LABEL[p.kind]}: "${p.title}" — ${what}`;
   };
   return [`The Project Manager decided on standup proposals:`, ...decided.map(line), '', `Record them in \`docs/team/management.md\`. Each Lead is told its own decisions by the office: only note in a Lead's journal what another team must plan around. ${NO_REPLY}`].join('\n');

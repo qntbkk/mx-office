@@ -13,7 +13,7 @@ export function raiseHandsOn(roster: Roster, floor: TeamFloor, p: Proposal, by: 
   const d = roster.data(floor.id);
   if (d.escalations.some((e) => e.status === 'open' && e.from?.kind === 'proposal' && e.from.key === p.id)) return undefined;
   const m = d.members[p.role];
-  const issue = p.issue?.number ? ` Its issue is #${p.issue.number}.` : p.issue?.dryRun ? ' (Dry run: no issue was made.)' : '';
+  const issue = p.issue?.number ? ` Its issue is #${p.issue.number}.` : p.issue?.dryRun ? ' (Dry run: no issue was made.)' : p.issue?.offGitHub ? " (This project isn't on GitHub: no issue was made.)" : '';
   const e = roster.escalations.raiseFor(
     floor,
     { workerId: m?.workerId ?? `benched-${p.role}`, by: p.by, role: p.role },

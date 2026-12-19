@@ -6,7 +6,7 @@ next one. Each entry says what you'll notice, then anything to know. Commit hash
 
 ## Unreleased
 
-Nothing waiting yet.
+- **Fixed: approving a standup proposal on a project that isn't on GitHub** (local only, or Team Server alone) left a card *The issue may or may not have been created* and never told the Lead, the Project Coordinator or the audit log. Now the approved proposal becomes a task with no issue at once (GitHub isn't asked) and everyone hears it. A card left from before is cleared with **Create it**. On a GitHub project whose issue is unclear, the Lead and the Coordinator are now told when you approve, once, and not again when you settle the card.
 
 ## 2026-11-09 · release 86 (`0c31cb9`)
 
