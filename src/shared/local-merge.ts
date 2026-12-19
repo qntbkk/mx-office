@@ -1,5 +1,5 @@
-// The Project Manager's merge for local-only projects (server/local-merge/): what the panel, its confirm step and
-// the Developer view's receipt show and send. Pure: the browser imports it too.
+// The Project Manager's merge for local-only projects (server/local-merge/), and the team's own where the autonomy
+// level lets it (`office-workers merge`): what the panel, its confirm step and the Developer view's receipt show and send. Pure: the browser imports it too.
 //
 // A review pins one commit ("Approve at @sha"), and Merge merges exactly that commit: never whatever the branch's
 // head has become since. Newer commits stay on the branch for a later review.
@@ -170,11 +170,11 @@ export function classify(paths: readonly string[]): { files: LocalMergeFiles; ki
 }
 
 /** What the team is told after a merge: main's new commit, what was merged and what stayed out. */
-export function mainNowWords(m: { main: string; merge: string; branch: string; sha: string; dcs: readonly LocalMergeDc[]; newer: number; reviewedBy: string }): string {
+export function mainNowWords(m: { main: string; merge: string; branch: string; sha: string; dcs: readonly LocalMergeDc[]; newer: number; reviewedBy: string; mergedBy?: string }): string {
   const what = m.dcs.length ? m.dcs.map((d) => d.id).join(', ') : m.branch;
   return [
     `${m.main} is now @${short(m.merge)} (merged ${what}).`,
-    `The Project Manager merged ${m.branch} at @${short(m.sha)} (reviewed by ${m.reviewedBy}) with --no-ff, in Mx Office.${m.newer > 0 ? ` ${plural(m.newer, 'newer commit')} on ${m.branch} after @${short(m.sha)} ${m.newer === 1 ? 'was' : 'were'} not merged: ${m.newer === 1 ? 'it needs' : 'they need'} a new review.` : ''}`,
+    `${m.mergedBy ?? 'The Project Manager'} merged ${m.branch} at @${short(m.sha)} (reviewed by ${m.reviewedBy}) with --no-ff, in Mx Office.${m.newer > 0 ? ` ${plural(m.newer, 'newer commit')} on ${m.branch} after @${short(m.sha)} ${m.newer === 1 ? 'was' : 'were'} not merged: ${m.newer === 1 ? 'it needs' : 'they need'} a new review.` : ''}`,
     `Run \`git fetch origin\` and work from origin/${m.main} (@${short(m.merge)}): don't ask for this merge again, and bring ${m.main} into your branch before the next one.`,
   ].join('\n');
 }

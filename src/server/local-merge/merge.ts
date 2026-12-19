@@ -13,7 +13,7 @@ import type { Floor } from '../floor.js';
 import type { Ctx } from '../office/context.js';
 import { gitGraphsOf, runGit } from '../gitgraph/index.js';
 import { localOnlyAt } from '../local-only.js';
-import { audit, byWhom } from '../audit/index.js';
+import { agent, audit, byWhom } from '../audit/index.js';
 
 /** The merge's checkout, merge, push and clean-up: a grown project's worktree takes minutes on Windows, not seconds. */
 export const SLOW_GIT_MS = 10 * 60_000;
@@ -33,7 +33,7 @@ export async function mergeLocal(
   ctx: Ctx,
   floor: Floor,
   r: { branch: string; sha: string },
-  by: { name: string; id?: string },
+  by: { name: string; id?: string; agent?: boolean },
   deps: Partial<LocalMergeDeps> = {},
 ): Promise<LocalMergeDone | { ok: false; status: number; error: string }> {
   const git = deps.git ?? runGit;
@@ -80,10 +80,17 @@ export async function mergeLocal(
       return { ok: false, status: 409, error: refusalWords(c.full, r.branch, main, files, (err as Error).message) };
     }
     merge = (await git(['rev-parse', 'HEAD'], wt)).trim();
+    // Booked before the push: an asks look between the push and the slow clean-up below reads origin's main already,
+    // and would count the office's own reviewed merge as one that skipped review (review-gate/pushes.ts, never judged again).
+    const booked = { branch: r.branch, sha: c.full, merge, into: main, by: by.name, at: now(), ...(newer ? { newer } : {}) };
+    book.merges.push(booked);
+    saveBook(ctx.cfg.dataDir, floor.id, book);
     try {
       // No force, ever: a main that moved since the fetch refuses this, and the merge is dropped with the worktree.
       await git(['push', '--quiet', 'origin', `HEAD:refs/heads/${main}`], wt, slow);
     } catch (err) {
+      book.merges = book.merges.filter((m) => m !== booked);
+      saveBook(ctx.cfg.dataDir, floor.id, book);
       return { ok: false, status: 409, error: `Not merged: ${main} moved on in the project's origin meanwhile (${(err as Error).message.slice(0, 160)}). Try again.` };
     }
   } finally {
@@ -99,25 +106,23 @@ export async function mergeLocal(
   if (cur === main && !dirty) await git(['merge', '--ff-only', `origin/${main}`], floor.dir).catch(() => '');
   // origin's main moved: whoever follows it hears (a project on Team Server pushes it there soon: team-server/).
   originNews(floor.dir);
-  book.merges.push({ branch: r.branch, sha: c.full, merge, into: main, by: by.name, at: now(), ...(newer ? { newer } : {}) });
-  saveBook(ctx.cfg.dataDir, floor.id, book);
   forgetView(floor.id);
   // The Overview's "Last commit" asks the graph again right after the merge (release 83): never its answer from before it.
   gitGraphsOf(ctx).forget(floor.id);
   const owner = graph.branches.find((b) => b.name === r.branch)?.worker;
   const dcs = await dcsOf(ctx, floor.id, r.branch, owner?.id);
-  const told = tellMainNow(ctx, floor, { main, merge, branch: r.branch, sha: c.full, dcs, newer, reviewedBy: review.by }, owner?.id, deps);
+  const told = tellMainNow(ctx, floor, { main, merge, branch: r.branch, sha: c.full, dcs, newer, reviewedBy: review.by, ...(by.agent ? { mergedBy: by.name } : {}) }, owner?.id, deps);
   // Agents' asks to merge what is on main now are marked gone (./asks.ts): the person says Resolved or Still needed.
   // In the background: the answer (and the dialog) doesn't wait for it once main has moved.
   void settleMergeAsks(ctx, floor, git, `refs/remotes/origin/${main}`, main, { force: true }).catch((err: Error) => console.error(`agent-office: couldn't settle ${floor.id}'s merge asks: ${err.message}`));
   const words = mergedWords(c.full, newer);
   audit.record({
     floor: floor.id,
-    actor: byWhom(by.name, by.id),
+    actor: by.agent ? agent(by.name, by.id) : byWhom(by.name, by.id),
     action: 'local-merge.merge',
     target: { kind: 'branch', id: r.branch, label: r.branch },
     summary: `${by.name} merged ${r.branch} at ${c.full.slice(0, 7)} (reviewed by ${review.by}${what.kind === 'notes' ? ', notes only' : ''}) into ${main} with --no-ff as ${merge.slice(0, 7)}${newer ? `; ${newer} newer commit${newer === 1 ? '' : 's'} not included` : ''}: merged in the office, no GitHub`,
-    details: { sha: c.full, head: c.head, newer, merge, into: main, kind: what.kind, dcs: dcs.map((d) => d.id), reviewedBy: review.by, told, autonomy: level, pmDecides: needsApproval(level, 'merge') },
+    details: { sha: c.full, head: c.head, newer, merge, into: main, kind: what.kind, dcs: dcs.map((d) => d.id), reviewedBy: review.by, told, autonomy: level, pmDecides: needsApproval(level, 'merge'), ...(by.agent ? { team: true } : {}) },
     severity: 'notice',
   });
   return { ok: true, merge, into: main, sha: c.full, newer, words, told };

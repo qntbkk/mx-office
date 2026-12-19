@@ -4,14 +4,17 @@
 // items become escalations (awaiting.ts); the rest (work not on main, assumptions without consent, gate
 // advisories, what's ready for review: detect.ts) is a cached view Needs you reads through GET /api/asks.
 // Its buttons come here: a message to whoever covers Management through the team's own tell (after their
-// turn), or "seen", which hides an item until it changes. Never a write to the repo, never a fetch, never
-// a GitHub call.
+// turn), or "seen", which hides an item until it changes. An item asked about (Ask the lead, Discuss)
+// remembers it until it changes: pressed again, nothing more is sent (live, Dec 2026: one card pressed nine
+// times in twelve seconds gave the lead nine tasks), and after a day it offers Ask again. Never a write to
+// the repo, never a fetch, never a GitHub call.
 
+import { createHash } from 'node:crypto';
 import { loadJson } from '../durable/read.js';
 import { writeTextDurable } from '../durable/write.js';
 import path from 'node:path';
 import type { AuditInput } from '../../shared/audit.js';
-import type { AskAct, AskItem, AsksView, BranchStandup } from '../../shared/asks.js';
+import { ASK_AGAIN_MS, ASKING_ACTS, askedWords, type AskAct, type AskAsked, type AskItem, type AsksView, type BranchStandup } from '../../shared/asks.js';
 import type { Escalation, EscalationAsk } from '../../shared/roster/escalation.js';
 import type { RoleId, TeamId } from '../../shared/roster/roles.js';
 import { journalPath, ROLES } from '../../shared/roster/roles.js';
@@ -56,6 +59,8 @@ export interface AsksDeps {
   lead(floor: AsksFloor): { name: string } | undefined;
   tell(floor: AsksFloor, text: string, by: string, owner?: string): string | undefined | Promise<string | undefined>;
   record(e: AuditInput): void;
+  /** An item marked seen, for the feature that made it (the review gate's Acknowledge all): what to tell the person, if anything. */
+  seen?(floor: AsksFloor, it: AskItem, by: string): Promise<string | undefined>;
 }
 
 interface FloorState {
@@ -64,8 +69,29 @@ interface FloorState {
   at?: number;
   /** Items marked seen: id → when. */
   seen: Record<string, number>;
+  /** Items asked about: id → who was asked, when, and the item's words then (a change is a new question). */
+  asked: Record<string, Asked>;
   /** When the last look couldn't read the team's files: the items are kept from the look before. */
   unreadAt?: number;
+}
+
+type Asked = Omit<AskAsked, 'again'> & { sig: string };
+
+/** What an item says: the same id with other words or lines has changed, so it may be asked about again. */
+const sigOf = (it: Pick<AskItem, 'text' | 'lines'>) => createHash('sha1').update([it.text, ...(it.lines ?? [])].join('\n')).digest('hex').slice(0, 16);
+
+/** What the toast says once a button sent its message, naming the lead. */
+const SAID: Partial<Record<AskAct, (lead: string) => string>> = {
+  'docs-pr': (l) => `Asked ${l} to open a docs PR, after their turn`,
+  agree: (l) => `Your consent goes to ${l}, after their turn`,
+  discuss: (l) => `Asked ${l} to raise it with you, after their turn`,
+  'ask-lead': (l) => `Asked ${l} about it, after their turn`,
+};
+
+/** What a button did: the error, or what to tell the person. */
+export interface AskActed {
+  error?: string;
+  said?: string;
 }
 
 const ACTOR = { kind: 'office' as const, name: 'Surfaced asks' };
@@ -105,7 +131,14 @@ export class AsksService {
   private stateOf(floorId: string): Promise<FloorState> {
     let p = this.state.get(floorId);
     if (!p) {
-      p = loadJson(this.file(floorId), (v) => ({ items: [], seen: (v as { seen?: Record<string, number> } | undefined)?.seen ?? {} }), () => this.state.delete(floorId));
+      p = loadJson(
+        this.file(floorId),
+        (v) => {
+          const o = v as { seen?: Record<string, number>; asked?: Record<string, Asked> } | undefined;
+          return { items: [], seen: o?.seen ?? {}, asked: o?.asked ?? {} };
+        },
+        () => this.state.delete(floorId),
+      );
       this.state.set(floorId, p);
     }
     return p;
@@ -115,7 +148,7 @@ export class AsksService {
     if (this.stopped) return;
     const f = this.file(floorId);
     try {
-      await writeTextDurable(f, JSON.stringify({ seen: s.seen }));
+      await writeTextDurable(f, JSON.stringify({ seen: s.seen, asked: s.asked }));
     } catch (err) {
       console.error(`agent-office: asks: couldn't save ${floorId}: ${(err as Error).message}`);
     }
@@ -176,6 +209,9 @@ export class AsksService {
       // What was marked seen is forgotten once its item is gone (a new set of artifacts is a new id).
       const ids = new Set(found.items.map((i) => i.id));
       for (const id of Object.keys(s.seen)) if (!ids.has(id)) delete s.seen[id];
+      // And what was asked, once the item is gone or says something else.
+      const sigs = new Map(found.items.map((i) => [i.id, sigOf(i)]));
+      for (const [id, a] of Object.entries(s.asked)) if (sigs.get(id) !== a.sig) delete s.asked[id];
       await this.save(floor.id, s);
     } finally {
       this.looking.delete(floor.id);
@@ -198,10 +234,23 @@ export class AsksService {
     for (const e of plan.back) this.deps.markGone(floor, e.id, undefined);
   }
 
-  /** What Needs you shows: the items not marked seen. */
+  /** Whom an item was asked about, while it is unchanged (`again` once a day has passed). */
+  private askedOf(s: FloorState, it: AskItem): AskAsked | undefined {
+    const a = s.asked[it.id];
+    if (!a || a.sig !== sigOf(it)) return undefined;
+    return { act: a.act, lead: a.lead, by: a.by, at: a.at, ...(this.deps.now() - a.at >= ASK_AGAIN_MS ? { again: true as const } : {}) };
+  }
+
+  /** What Needs you shows: the items not marked seen, each with whom it was asked about. */
   async view(floor: AsksFloor, admin: boolean): Promise<AsksView> {
     const s = await this.stateOf(floor.id);
-    return { floor: floor.id, items: s.items.filter((i) => !s.seen[i.id]), ...(s.standup ? { standup: s.standup } : {}), ...(s.at ? { at: s.at } : {}), ...(s.unreadAt ? { unreadAt: s.unreadAt } : {}), admin };
+    const items = s.items
+      .filter((i) => !s.seen[i.id])
+      .map((i) => {
+        const asked = this.askedOf(s, i);
+        return asked ? { ...i, asked } : i;
+      });
+    return { floor: floor.id, items, ...(s.standup ? { standup: s.standup } : {}), ...(s.at ? { at: s.at } : {}), ...(s.unreadAt ? { unreadAt: s.unreadAt } : {}), admin };
   }
 
   /** The newest standup's "Blocked on you" off the lead's branch, labelled, for the standup page. */
@@ -212,29 +261,46 @@ export class AsksService {
 
   /** A button on an item: the error, or undefined when it's done. */
   async act(floor: AsksFloor, id: string, act: AskAct, o: { by: string; owner?: string }): Promise<string | undefined> {
+    return (await this.press(floor, id, act, o)).error;
+  }
+
+  /** A button on an item: the error, or what to tell the person (whom it was sent to, or that they were asked already). */
+  async press(floor: AsksFloor, id: string, act: AskAct, o: { by: string; owner?: string }): Promise<AskActed> {
     const s = await this.stateOf(floor.id);
     const it = s.items.find((i) => i.id === id);
-    if (!it) return 'That item is no longer there';
-    if (!it.acts.some((a) => a.act === act)) return `"${act}" isn't an action of this item`;
+    if (!it) return { error: 'That item is no longer there' };
+    if (!it.acts.some((a) => a.act === act)) return { error: `"${act}" isn't an action of this item` };
     const base = { floor: floor.id, actor: { kind: 'human' as const, name: o.by, ...(o.owner ? { id: o.owner } : {}) }, target: { kind: 'ask', id, label: it.text.slice(0, 80) } };
     if (act === 'seen' || act === 'documents') {
-      if (act === 'seen') {
-        s.seen[id] = this.deps.now();
-        this.deps.record({ ...base, action: 'asks.seen', summary: `Marked as seen: ${it.text}` });
-        await this.save(floor.id, s);
-      }
-      return undefined;
+      if (act !== 'seen') return {};
+      s.seen[id] = this.deps.now();
+      const said = await this.deps.seen?.(floor, it, o.by).catch(() => undefined);
+      this.deps.record({ ...base, action: 'asks.seen', summary: `Marked as seen: ${it.text}`, ...(said ? { details: { said } } : {}) });
+      await this.save(floor.id, s);
+      return { said: said ?? 'Hidden until it changes' };
     }
+    // Asked already and unchanged: nothing more goes to the lead (until a day has passed).
+    const before = this.askedOf(s, it);
+    if (before && before.act === act && !before.again) return { said: askedWords(before, true) };
     const msg = actMessage(act, it, o.by, this.deps.now());
-    if (!msg) return 'Nothing to send';
+    if (!msg) return { error: 'Nothing to send' };
     const lead = this.deps.lead(floor);
-    if (!lead) return 'This project has no team lead to ask';
+    if (!lead) return { error: 'This project has no team lead to ask' };
+    // Kept before the tell, so a second press while it is being sent finds it.
+    const asking = ASKING_ACTS.includes(act);
+    const was = s.asked[id];
+    if (asking) s.asked[id] = { act, lead: lead.name, by: o.by, at: this.deps.now(), sig: sigOf(it) };
     const err = await this.deps.tell(floor, msg, o.by, o.owner);
-    if (err) return err;
-    this.deps.record({ ...base, action: `asks.${act}`, summary: `Asked ${lead.name} (after their turn): ${it.text}`, details: { act, lead: lead.name } });
+    if (err) {
+      if (asking && was) s.asked[id] = was;
+      else if (asking) delete s.asked[id];
+      return { error: err };
+    }
+    this.deps.record({ ...base, action: `asks.${act}`, summary: `Asked ${lead.name} (after their turn): ${it.text}`, details: { act, lead: lead.name, ...(before ? { again: true } : {}) } });
     if (act === 'agree' || act === 'docs-pr') s.seen[id] = this.deps.now();
     await this.save(floor.id, s);
-    return undefined;
+    const said = SAID[act]?.(lead.name);
+    return said ? { said } : {};
   }
 }
 

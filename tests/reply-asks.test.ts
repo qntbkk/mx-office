@@ -173,6 +173,77 @@ test('reply-asks-fold: an item the agent already escalated, or one naming an ope
   void ada;
 });
 
+test('reply-asks-skip: items covered by or answered in an escalation, already answered or escalated, are named, not filed', () => {
+  const r = replyAsks('Needs your hands:\n1. Approve the export mapping (covered by ESC-0123456789)\n2. Pick the archive period: answered in ESC-0123456789\n3. Choose the invoice layout, already answered\n4. Rename the overview page, already escalated\n5. Sign off Stage 4');
+  assert.deepEqual(r.asks.map((x) => x.title), ['Sign off Stage 4']);
+  assert.equal(r.skipped.length, 4);
+});
+
+test('reply-asks-bare: an item that is only an answer label is never filed on its own, and is named', () => {
+  const r = replyAsks('Needs your hands:\n1. Not now\n2. **Not now** (tell me when)\n3. Cannot do it now\n4. Yes, go\n5. Merge PR #12');
+  assert.deepEqual(r.asks.map((x) => x.title), ['Merge PR #12']);
+  // "**Not now** (tell me when)" is the same label again: named once.
+  assert.deepEqual(r.skipped, ['Not now', 'Cannot do it now', 'Yes, go']);
+});
+
+test('reply-asks-bare: a short ask is still an ask (two words, or cut to two by its first sentence)', () => {
+  const r = replyAsks('These need you:\n1. Rotate credentials\n2. Approve DC-12. It unblocks the order pages.\n3. Deploy staging\n4. Provide the API key');
+  assert.deepEqual(r.asks.map((x) => x.title), ['Rotate credentials', 'Approve DC-12', 'Deploy staging', 'Provide the API key']);
+  assert.equal(r.asks[0].outside, true, 'credentials: outside the office');
+  assert.deepEqual(r.skipped, []);
+});
+
+test('reply-asks-options: a reply repeating the options of the agent\'s open escalation, however much later, folds into it', () => {
+  const { floor, roster, turn, escs, advance } = setup();
+  const own = roster.escalations.raiseFor(floor, { workerId: 'c1', by: 'Ada', role: 'pm' }, { urgency: 'important', trigger: 'needs-human', title: 'How to unblock the database tool', details: '', options: ['Approve: add the one-file launcher shim', 'No shim: I will end the two stuck processes and restart the service', 'Not now (tell me when)'], recommendation: 'Add the launcher shim: no restart needed' });
+  // Past the window in which a reply's items join the agent's own escalation's card.
+  advance(30 * 60_000);
+  const before = events.length;
+  turn('Waiting on you, as before:\n1. **Approve the one-file launcher shim**: it needs no restart.\n2. **End the two stuck processes and restart the service**: about five minutes down.\n3. **Not now**.');
+  assert.equal(escs().length, 1, escs().map((e) => e.title).join(' | '));
+  const folded = events.slice(before).filter((e) => e.action === 'escalation.folded');
+  assert.deepEqual(folded.map((e) => (e.details as { why?: string }).why), ['option', 'option']);
+  assert.match(folded[0].summary, /one of the options of ESC-/);
+  // Their words are on the escalation, once; no folded key keeps them from being filed after it is answered.
+  assert.match(own.details, /Ada's reply lists this option as needing you: Approve the one-file launcher shim/);
+  assert.match(own.details, /Ada's reply lists this option as needing you: End the two stuck processes/);
+  assert.equal(own.foldedKeys?.filter((k) => k.startsWith('reply:')).length ?? 0, 0);
+  turn('Waiting on you, as before:\n1. **Approve the one-file launcher shim**: it needs no restart.');
+  assert.equal(own.details.match(/reply lists this option/g)?.length, 2, 'not added twice');
+  assert.equal(events.slice(before).filter((e) => e.action === 'escalation.folded').length, 2, 'audited once');
+  // An item that matches no option is still filed.
+  turn('Needs your hands:\n1. **Pick the archive period** for the audit log.');
+  assert.equal(escs().length, 2);
+  // Answered: the same item listed again is a new ask.
+  own.status = 'resolved';
+  turn('Needs your hands:\n1. **Approve the one-file launcher shim**: it needs no restart.');
+  assert.equal(escs().length, 3);
+  assert.equal(escs()[2].from?.kind, 'reply-ask');
+});
+
+test('reply-asks-options: past a day only the option word for word folds; a different ask sharing most words never does', () => {
+  const { floor, roster, turn, escs, advance } = setup();
+  const own = roster.escalations.raiseFor(floor, { workerId: 'c1', by: 'Ada', role: 'pm' }, { urgency: 'important', trigger: 'question', title: 'Which connector fix', details: '', options: ['Approve the shim for the database connector', 'Run the migration on the test database'] });
+  turn('Needs your hands:\n1. Approve the database connector upgrade to v5\n2. Run the migration on the production database');
+  assert.equal(escs().length, 3, 'neither is one of the options');
+  advance(2 * 24 * 3_600_000);
+  turn('Needs your hands:\n1. **Approve the shim for the database connector**\n2. Run the migration on the test database first thing tomorrow');
+  assert.equal(escs().length, 4, `two days on: the word-for-word option folds, the one in other words is filed: ${escs().map((e) => e.title).join(' | ')}`);
+  assert.match(own.details, /reply lists this option as needing you: Approve the shim for the database connector/);
+  assert.match(escs()[3].title, /Run the migration on the test database first thing tomorrow/);
+  assert.doesNotMatch(own.details, /migration/);
+});
+
+test('reply-asks-options: another agent\'s escalation with the same option, or a closed one, takes nothing', () => {
+  const { floor, roster, turn, escs } = setup();
+  roster.escalations.raiseFor(floor, { workerId: 'w9', by: 'Grace' }, { urgency: 'important', title: 'How to unblock the database tool', details: '', options: ['Approve: add the one-file launcher shim', 'Not now'] });
+  const own = roster.escalations.raiseFor(floor, { workerId: 'c1', by: 'Ada', role: 'pm' }, { urgency: 'important', title: 'Unblock the database tool', details: '', options: ['Approve: add the one-file launcher shim', 'Not now'] });
+  own.status = 'resolved';
+  turn('Needs your hands:\n1. **Approve the one-file launcher shim**: it needs no restart.');
+  assert.equal(escs().length, 3);
+  assert.equal(escs()[2].from?.kind, 'reply-ask');
+});
+
 test('reply-asks-playbook: the rule tells agents to escalate each item a reply leaves for the PM', () => {
   assert.match(ASK_THE_PM, /lists things only the Project Manager can do/);
 });

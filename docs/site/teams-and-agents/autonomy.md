@@ -28,6 +28,7 @@ An escalation that your level wouldn't stop for becomes an **FYI**. It is kept a
 - Every hired member's Playbook is rewritten for the new level, and the ones at work are told.
 - Default **gates** of skills change with the level. For example, benching a subagent is *ask* at level 1, *propose* at 2, *tell* at 3 and *FYI* at 4. See [Skills and gates](../automation/skills.md).
 - The project's **daily cost cap** is the one set for the new level. See [Models and costs](models-and-costs.md).
+- On a project **off GitHub** (Mendix Team Server, or local only), at **4 Autonomous** the member covering Management or the Development Lead merges reviewed branches into main itself, with `office-workers merge <branch>` (the office runs mx check and the merge, and records the review). At levels 1 to 3 the same command files a merge request for you instead. The table's `teamMerges` (`src/shared/roster/autonomy.ts`) says which levels; it is always the opposite of merges needing your approval. See [Merges in a local-only project](../get-started/first-project.md#local-only-not-on-github).
 - At **3 Delegated** and **4 Autonomous**, a team member's finished turn no longer puts a **✅ Review** in Needs you, dings or sends a desktop notification: the team works on its own there, and what needs you comes as an escalation. Its card still shows it done. See [Quiet turns](../concepts/workers-and-worktrees.md#quiet-turns).
 
 ## How the level was set, and changing it

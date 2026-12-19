@@ -28,6 +28,7 @@ import { withoutArtifactLine } from '../../../shared/decisions/artifact';
 import type { DecisionCard } from '../../../shared/decisions/types';
 import { cardCounts, countsWords } from '../../../shared/decisions/words';
 import { cardExtras, fullText, fyiCard, genericCard, goneCard, handsOnCard, otherEscalations, permissionCard, type CardCtx } from './decision-card';
+import { answerConflicts } from '../../../shared/decisions/contradict';
 import { decisionAct } from '../decisions/api';
 import { decisionCheck } from '../decisions/feed';
 import { stuckView } from '../stuck/feed';
@@ -95,9 +96,12 @@ export function needsCard(deps: NeedsCardDeps): NeedsCard {
     const buttons: HTMLButtonElement[] = [];
     const send = async (a: { verdict: 'reply' | 'approve' | 'reject'; text: string } | undefined) => {
       if (!a || !floor) return void (note.hidden = false, note.focus(), toast('Write your answer first', 'warn'));
-      buttons.forEach((b) => (b.disabled = true));
       // A card that folds other escalations answers them all (FYIs among them noted): server/decisions/.
       const others = card ? otherEscalations(card) : [];
+      // One answer to all of them: said first when it contradicts some (another option, a "not now" beside a go-ahead).
+      const clash = card && others.length ? answerConflicts(a, m.options.map((o) => o.text), card.sources.slice(1).flatMap((x) => (x.escalation ? [x.text ?? x.label] : []))) : [];
+      if (clash.length && !confirm(`This answer goes to every escalation on this card, and contradicts ${clash.length === 1 ? 'one' : clash.length}:\n${clash.map((t) => `• ${t}`).join('\n')}\n\nSend it to all of them anyway? Cancel, then Separate the ones that differ to answer each on its own.`)) return;
+      buttons.forEach((b) => (b.disabled = true));
       const v = others.length ? ((await decisionAct(floor, { action: 'answer', escalation: e.id, others, verdict: a.verdict, text: a.text, expectedRev: e.resolution?.answerRev ?? 0 })) ? r : undefined) : await answer(floor, e, a.verdict, a.text);
       buttons.forEach((b) => (b.disabled = false));
       if (!v) return;

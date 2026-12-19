@@ -6,6 +6,8 @@
 // The Project Manager always has the final say: a level only decides what is *asked*, never what
 // they may veto. Pure: the browser imports it too.
 
+import type { TeamId } from './roles.js';
+
 export type AutonomyLevel = 1 | 2 | 3 | 4;
 export const DEFAULT_AUTONOMY: AutonomyLevel = 2;
 
@@ -42,14 +44,23 @@ export interface AutonomyDef {
   plain: string;
   /** What needs the Project Manager's approval at this level. */
   approves: readonly DecisionKind[];
+  /**
+   * On a project off GitHub (Team Server, or kept on this machine), whether the team merges a reviewed branch into main
+   * itself (`office-workers merge`, by a member of TEAM_MERGERS); false: the command files a merge request for the
+   * Project Manager. Always the opposite of `merge` being in `approves` (tests/team-merge.test.ts holds them together).
+   */
+  teamMerges: boolean;
 }
 
 export const AUTONOMY: Record<AutonomyLevel, AutonomyDef> = {
-  1: { level: 1, name: 'Directive', summary: 'Leads only propose; the Project Manager approves every task.', plain: 'You approve every piece of work before it starts.', approves: DECISION_KINDS },
-  2: { level: 2, name: 'Guided', summary: 'Leads may create tasks within the approved scope; the Project Manager approves design and architecture changes and merges.', plain: 'The team does routine work within the agreed scope; you decide changes and merges.', approves: ['scope', 'design', 'architecture', 'peer-review', 'merge', 'milestone', 'client-milestone', 'budget', 'human-action'] },
-  3: { level: 3, name: 'Delegated', summary: "Leads may approve each other's work within budget; the Project Manager approves milestones and merges.", plain: 'Team leads approve each other’s work and design changes; you approve merges, milestones and spend.', approves: ['merge', 'milestone', 'client-milestone', 'budget', 'human-action'] },
-  4: { level: 4, name: 'Autonomous', summary: 'The Project Manager approves only client-facing milestones and the budget.', plain: 'The team works on its own; you approve client-facing milestones and spend.', approves: ['client-milestone', 'budget', 'human-action'] },
+  1: { level: 1, name: 'Directive', summary: 'Leads only propose; the Project Manager approves every task.', plain: 'You approve every piece of work before it starts.', approves: DECISION_KINDS, teamMerges: false },
+  2: { level: 2, name: 'Guided', summary: 'Leads may create tasks within the approved scope; the Project Manager approves design and architecture changes and merges.', plain: 'The team does routine work within the agreed scope; you decide changes and merges.', approves: ['scope', 'design', 'architecture', 'peer-review', 'merge', 'milestone', 'client-milestone', 'budget', 'human-action'], teamMerges: false },
+  3: { level: 3, name: 'Delegated', summary: "Leads may approve each other's work within budget; the Project Manager approves milestones and merges.", plain: 'Team leads approve each other’s work and design changes; you approve merges, milestones and spend.', approves: ['merge', 'milestone', 'client-milestone', 'budget', 'human-action'], teamMerges: false },
+  4: { level: 4, name: 'Autonomous', summary: 'The Project Manager approves only client-facing milestones and the budget.', plain: 'The team works on its own; you approve client-facing milestones and spend.', approves: ['client-milestone', 'budget', 'human-action'], teamMerges: true },
 };
+
+/** The teams whose covering member may merge a reviewed branch off GitHub where the level lets the team merge: Management and Development. */
+export const TEAM_MERGERS: readonly TeamId[] = ['management', 'development'];
 
 export const isAutonomyLevel = (v: unknown): v is AutonomyLevel => v === 1 || v === 2 || v === 3 || v === 4;
 

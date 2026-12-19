@@ -11,10 +11,10 @@ import path from 'node:path';
 export const LOCAL_ONLY_TEXT = 'Not on GitHub: issues, pull requests and PR checks are unavailable for this project';
 
 /** The rule each hire on a local-only project is told (one line, under the hire prompt's 300 characters). */
-export const LOCAL_ONLY_HIRE_LINE = 'This project is local only (not on GitHub): never push to GitHub or run gh commands that publish; work on local branches, and the Lead merges into main locally.';
+export const LOCAL_ONLY_HIRE_LINE = 'This project is local only (not on GitHub): never push to GitHub or run gh commands that publish; work on local branches, and reviewed branches go into main only through `office-workers merge <branch>`, never plain git.';
 
 /** The rule for a project on Mendix Team Server with no GitHub ("off GitHub" too, but its code goes to Team Server). */
-export const TEAM_SERVER_HIRE_LINE = 'This project is not on GitHub (its code is on Mendix Team Server): never push to GitHub, to Team Server, or run gh commands that publish; work on local branches, and the Lead merges into main locally.';
+export const TEAM_SERVER_HIRE_LINE = 'This project is not on GitHub (its code is on Mendix Team Server): never push to GitHub, to Team Server, or run gh commands that publish; work on local branches; reviewed branches go into main only through `office-workers merge <branch>`.';
 
 const TTL_MS = 30_000;
 const cache = new Map<string, { at: number; stamp: string; local: boolean; teamServer: boolean }>();

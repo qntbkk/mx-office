@@ -31,7 +31,30 @@ export interface AskItem {
   evidence?: { label: string; where?: string; revision?: string }[];
   /** Its buttons, the first one the row's. */
   acts: { act: AskAct; label: string }[];
+  /** Asked once already (Ask the lead, Discuss): who was asked and when, kept until the item changes (GET /api/asks adds it). */
+  asked?: AskAsked;
+  /** A review-gate card of a project off GitHub (Team Server, or kept on this machine): what it asks never mentions a pull request. */
+  offGitHub?: true;
 }
+
+/** The acts that send the lead a question, which an item remembers: pressed again unchanged, nothing more is sent. */
+export const ASKING_ACTS: readonly AskAct[] = ['ask-lead', 'discuss'];
+/** After this long without the item changing, an asked item offers "Ask <lead> again". */
+export const ASK_AGAIN_MS = 24 * 3_600_000;
+
+/** An item asked about: which button, the lead asked, who pressed it and when; `again` once ASK_AGAIN_MS has passed. */
+export interface AskAsked {
+  act: AskAct;
+  lead: string;
+  by: string;
+  at: number;
+  again?: true;
+}
+
+const hhmm = (ms: number) => `${new Date(ms).toISOString().slice(11, 16)} UTC`;
+
+/** "Asked Ada at 14:05 UTC: waiting for their answer", what an asked row says ("Already asked …" when pressed again). */
+export const askedWords = (a: Pick<AskAsked, 'lead' | 'at'>, already = false) => `${already ? 'Already asked' : 'Asked'} ${a.lead} at ${hhmm(a.at)}: waiting for their answer`;
 
 /** The newest standup page on the lead's branch, when it's newer than main's. */
 export interface BranchStandup {
@@ -68,18 +91,25 @@ const ASK_TAG: Record<AskKind, string> = { offmain: 'Not on main', assumption: '
 /** The label "from Ada's branch, not on main yet" a standup line read off a branch carries. */
 export const branchLabel = (who: string) => `from ${who}'s branch, not on main yet`;
 
+/** An item's buttons once asked: the one pressed is gone (the row says who was asked), or "Ask <lead> again" after a long while. */
+export function actsOf(it: Pick<AskItem, 'acts' | 'asked'>): AskItem['acts'] {
+  const a = it.asked;
+  if (!a) return it.acts;
+  return it.acts.flatMap((x) => (x.act !== a.act ? [x] : a.again ? [{ act: x.act, label: `Ask ${a.lead} again` }] : []));
+}
+
 /** The items as Needs-you rows: warn ones (consent, advisories) before info ones, each with its first button and a second. */
 export function askNeeds(a: AsksNeed | undefined, floor: string | undefined): NeedItem[] {
   if (!a || a.floor !== floor) return [];
   const rows = [...a.items].sort((x, y) => (x.level === y.level ? 0 : x.level === 'warn' ? -1 : 1));
   return rows.map((it) => {
-    const [first, second] = it.acts;
+    const [first, second] = actsOf(it);
     return {
       key: `asks-${it.id}`,
       kind: it.kind,
       icon: ASK_ICON[it.kind],
       tag: ASK_TAG[it.kind],
-      text: it.text,
+      text: it.asked ? `${it.text} · ${askedWords(it.asked)}` : it.text,
       ...(it.since ? { since: it.since } : {}),
       level: it.level,
       action: first?.label ?? 'View',

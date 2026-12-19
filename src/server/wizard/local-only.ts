@@ -44,7 +44,7 @@ export function localOnlyRules(bare: string, teamServer = false): string {
     teamServer
       ? `- \`origin\` is a bare git repository on this machine (\`${bare.replace(/\\/g, '/')}\`): pushing your branch there is fine. Only main goes on to Team Server, pushed by the office after a merge.`
       : `- \`origin\` is a bare git repository on this machine (\`${bare.replace(/\\/g, '/')}\`): pushing your branch there is fine, it never leaves the machine.`,
-    '- Work on a local branch. Where your Playbook says to open a pull request, commit, push the branch to origin and tell the Lead it is ready; the Lead merges it into main locally (`git merge --no-ff`) and pushes main to origin.',
+    '- Work on a local branch. Where your Playbook says to open a pull request, commit, push the branch to origin and tell the Lead it is ready. Reviewed branches go into main only through `office-workers merge <branch> [--review "…"]` (run by whoever covers Management or the Development Lead): the office runs mx check, merges with `--no-ff`, pushes main to origin and records the review. Never merge into main or push main with plain git; where merges are the Project Manager\'s, the same command files a merge request for them.',
     `- The Discovery brief is \`${DISCOVERY_FILE}\`, not a GitHub issue. PR checks, GitHub issues and pull requests are unavailable here.`,
     END,
   ].join('\n');

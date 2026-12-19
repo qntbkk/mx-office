@@ -46,6 +46,8 @@ export interface PushState {
   unchecked?: { from: string; at: number };
   /** How the unchecked range was settled, and by whom. */
   reconciled?: { how: 'scan' | 'accept'; from: string; by: string; at: number; scanned?: number; found?: number };
+  /** Off GitHub: the direct pushes someone acknowledged on the one rolling card (./rolling.ts), by commit; only kept events. */
+  acked?: string[];
   events: PushEvent[];
 }
 
@@ -56,6 +58,8 @@ export interface PushLook {
   first: boolean;
   /** Commits up to `from` weren't checked and nobody reconciled them yet. */
   unchecked?: { from: string; at: number };
+  /** The direct pushes acknowledged on the rolling card (./rolling.ts). */
+  acked?: string[];
 }
 
 /** One first-parent commit as `git log` gives it. */
@@ -96,7 +100,7 @@ const fileOf = (dataDir: string, floorId: string) => path.join(dataDir, 'review-
 async function readState(file: string): Promise<PushState> {
   try {
     const r = JSON.parse(await readFile(file, 'utf8'));
-    return { ...(typeof r.branch === 'string' ? { branch: r.branch } : {}), ...(typeof r.tip === 'string' ? { tip: r.tip } : {}), ...(typeof r.since === 'number' ? { since: r.since } : {}), ...(typeof r.seenAt === 'number' ? { seenAt: r.seenAt } : {}), ...(r.unchecked && typeof r.unchecked.from === 'string' ? { unchecked: { from: r.unchecked.from, at: Number(r.unchecked.at) || 0 } } : {}), ...(r.reconciled && typeof r.reconciled.from === 'string' ? { reconciled: r.reconciled } : {}), events: Array.isArray(r.events) ? r.events.filter((e: any) => e && typeof e.sha === 'string').slice(-KEEP) : [] };
+    return { ...(typeof r.branch === 'string' ? { branch: r.branch } : {}), ...(typeof r.tip === 'string' ? { tip: r.tip } : {}), ...(typeof r.since === 'number' ? { since: r.since } : {}), ...(typeof r.seenAt === 'number' ? { seenAt: r.seenAt } : {}), ...(r.unchecked && typeof r.unchecked.from === 'string' ? { unchecked: { from: r.unchecked.from, at: Number(r.unchecked.at) || 0 } } : {}), ...(r.reconciled && typeof r.reconciled.from === 'string' ? { reconciled: r.reconciled } : {}), ...(Array.isArray(r.acked) ? { acked: r.acked.filter((x: unknown) => typeof x === 'string') } : {}), events: Array.isArray(r.events) ? r.events.filter((e: any) => e && typeof e.sha === 'string').slice(-KEEP) : [] };
   } catch {
     return { events: [] };
   }
@@ -161,7 +165,7 @@ export function checkPushes(dataDir: string, floorId: string, dir: string, main:
   if (going) return going;
   const p = locked(file, async (): Promise<PushLook> => {
     const s = await readState(file);
-    if (s.tip === main.sha && s.branch === main.branch) return { events: s.events, fresh: [], first: false, ...(s.unchecked ? { unchecked: s.unchecked } : {}) };
+    if (s.tip === main.sha && s.branch === main.branch) return { events: s.events, fresh: [], first: false, ...(s.unchecked ? { unchecked: s.unchecked } : {}), ...(s.acked?.length ? { acked: s.acked } : {}) };
     const first = !s.tip;
     let fresh: PushEvent[] = [];
     let unchecked = s.unchecked;
@@ -172,12 +176,15 @@ export function checkPushes(dataDir: string, floorId: string, dir: string, main:
       // here was checked. Never taken quietly as the starting point: it stays unchecked until reconciled.
       unchecked = { from: main.sha, at: now };
     }
-    const next: PushState = { branch: main.branch, tip: main.sha, since: s.since ?? now, seenAt: now, ...(unchecked ? { unchecked } : {}), ...(s.reconciled ? { reconciled: s.reconciled } : {}), events: [...s.events, ...fresh].slice(-KEEP) };
+    const events = [...s.events, ...fresh].slice(-KEEP);
+    // What was acknowledged is kept only while its event is.
+    const acked = (s.acked ?? []).filter((sha) => events.some((e) => e.sha === sha));
+    const next: PushState = { branch: main.branch, tip: main.sha, since: s.since ?? now, seenAt: now, ...(unchecked ? { unchecked } : {}), ...(s.reconciled ? { reconciled: s.reconciled } : {}), ...(acked.length ? { acked } : {}), events };
     await writeState(file, next).catch((err) => console.error(`agent-office: couldn't keep where ${main.branch} is for the push check (${(err as Error).message})`));
     // External commits (no PR) from the persisted baseline's tip: the data-impact guard flags their range (data-impact/external.ts).
     const direct = fresh.filter((e) => e.kind === 'direct');
     if (onExternal && direct.length && s.tip) onExternal({ branch: main.branch, base: s.tip, target: main.sha, direct });
-    return { events: next.events, fresh, first, ...(unchecked ? { unchecked } : {}) };
+    return { events: next.events, fresh, first, ...(unchecked ? { unchecked } : {}), ...(acked.length ? { acked } : {}) };
   }).finally(() => looking.delete(file));
   looking.set(file, p);
   return p;
@@ -190,17 +197,19 @@ export async function lookPushes(dataDir: string, floorId: string, dir: string, 
 
 const short = (sha: string) => sha.slice(0, 7);
 
-/** The Needs-you info card for a push event. */
-export function pushItem(e: PushEvent, lead?: string): AskItem {
+/** The Needs-you info card for a push event (`off`: a project off GitHub, whose cards never mention GitHub). */
+export function pushItem(e: PushEvent, lead?: string, off = false): AskItem {
   const acts: AskItem['acts'] = [...(lead ? [{ act: 'ask-lead' as const, label: `Ask ${lead} about it` }] : []), { act: 'seen', label: 'Hide' }];
+  const where = off ? "the project's origin" : 'GitHub';
   if (e.kind === 'unknown')
     return {
       id: `gate-moved-${short(e.was ?? '')}-${short(e.sha)}`,
       kind: 'gate',
       level: 'info',
-      text: `${e.branch} moved from ${short(e.was ?? '')} to ${short(e.sha)}, and the office can't tell which commits skipped a pull request`,
-      lines: [`The office no longer has ${short(e.was ?? '')}, where it last saw ${e.branch}, so it can't list what landed since.`, `Look at ${e.branch}'s history on GitHub for commits that didn't come through a pull request.`],
+      text: `${e.branch} moved from ${short(e.was ?? '')} to ${short(e.sha)}, and the office can't tell which commits skipped ${off ? 'review' : 'a pull request'}`,
+      lines: [`The office no longer has ${short(e.was ?? '')}, where it last saw ${e.branch}, so it can't list what landed since.`, off ? `Look at ${e.branch}'s history for commits that didn't come through the office's merge.` : `Look at ${e.branch}'s history on GitHub for commits that didn't come through a pull request.`],
       acts,
+      ...(off ? { offGitHub: true as const } : {}),
     };
   if (e.kind === 'force')
     return {
@@ -209,8 +218,9 @@ export function pushItem(e: PushEvent, lead?: string): AskItem {
       level: 'info',
       text: `${e.branch} was force-pushed: it moved from ${short(e.was ?? '')} to ${short(e.sha)}, which doesn't contain it`,
       ...(e.at ? { since: e.at } : {}),
-      lines: [`Its new tip: ${short(e.sha)} “${e.subject}”, authored by ${e.author}, committed by ${e.committer}.`, `Commits that were on ${e.branch} after ${short(e.was ?? '')} may be gone from GitHub; the office’s copy of the project still has them.`, 'Nobody can review history that was rewritten: ask who did it and why.'],
+      lines: [`Its new tip: ${short(e.sha)} “${e.subject}”, authored by ${e.author}, committed by ${e.committer}.`, `Commits that were on ${e.branch} after ${short(e.was ?? '')} may be gone from ${where}; the office’s copy of the project still has them.`, 'Nobody can review history that was rewritten: ask who did it and why.'],
       acts,
+      ...(off ? { offGitHub: true as const } : {}),
     };
   return {
     id: `gate-push-${short(e.sha)}`,

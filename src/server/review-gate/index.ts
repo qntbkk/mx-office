@@ -3,7 +3,8 @@
 //     counts are marked integrated (unreviewed), so they never read as verified (markUnreviewed);
 //   - every surfaced-asks look (asks/main.ts): the info cards for Needs you, one per flagged PR, one per
 //     direct or force push to the default branch, one for the week's baseline resets and waivers, and one when
-//     main's build log says the toolkit's lint gate couldn't run (./lint-gate.ts, release 83).
+//     main's build log says the toolkit's lint gate couldn't run (./lint-gate.ts, release 83). Off GitHub the
+//     direct pushes are one rolling card instead (./rolling.ts), and no card's ask mentions a pull request.
 // Deterministic, no LLM. This looks after the merge; before it, the office's own Merge button asks the merge
 // gate (server/merge-gate/), and only GitHub branch protection requiring its status can stop an agent's gh.
 
@@ -16,7 +17,10 @@ import type { Ctx } from '../office/context.js';
 import { rosterOf, teamFloor } from '../roster/adapter.js';
 import { everHired } from '../roster/store.js';
 import { flaggedPulls, markTasks, pullItem, type JudgeLook } from './judge.js';
-import { checkPushes, pushItem, type PushLook } from './pushes.js';
+import { checkPushes, type PushLook } from './pushes.js';
+import { pushCards } from './rolling.js';
+import { offGitHubAt } from '../local-only.js';
+import { tellMergeRule } from '../local-merge/rule-news.js';
 import { uncheckedItem } from './baseline.js';
 import { lookWaivers, waiverItem } from './waivers.js';
 import { lintGateItem, lookLintGate } from './lint-gate.js';
@@ -75,5 +79,10 @@ export async function gateItemsOf(ctx: Ctx, floorId: string, main: { branch: str
   ]);
   const linted = lintGateItem(lint, lead);
   const waived = waiverItem(waivers, lead);
-  return [...gateAsks(ctx, floor.id), ...protectionAsks(ctx, floor.id, main), ...prs, ...(pushes.unchecked && main ? [uncheckedItem(main.branch, pushes.unchecked)] : []), ...pushes.events.map((e) => pushItem(e, lead)), ...externalItems(ctx, floor.id, lead), ...(waived ? [waived] : []), ...(linted ? [linted] : [])];
+  const off = !!offGitHubAt(floor.dir);
+  // A commit reached main around the office's merge: the Leads already at work hear the merge rule, once (local-merge/rule-news.ts).
+  if (off && pushes.fresh.some((e) => e.kind === 'direct')) tellMergeRule(ctx, floor);
+  const items = [...gateAsks(ctx, floor.id), ...protectionAsks(ctx, floor.id, main), ...prs, ...(pushes.unchecked && main ? [uncheckedItem(main.branch, pushes.unchecked)] : []), ...pushCards(pushes, lead, off), ...externalItems(ctx, floor.id, lead), ...(waived ? [waived] : []), ...(linted ? [linted] : [])];
+  // Off GitHub, what a gate card asks the lead never mentions a pull request (asks/detect.ts actMessage).
+  return off ? items.map((it) => (it.kind === 'gate' ? { ...it, offGitHub: true as const } : it)) : items;
 }

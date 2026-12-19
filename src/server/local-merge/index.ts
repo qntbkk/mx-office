@@ -9,7 +9,10 @@
 //            branch for a later review, and the merge says so. --no-ff, as the office's identity, never forced,
 //            audited, admins only (the routes); then the team is told "main is now @M" (./tell.ts);
 //   describe what a branch is (./describe.ts): its DC(s) and the request's title, and whether it is notes only
-//            (journal or docs, no model or code changes), plus the confirm step's facts for one commit.
+//            (journal or docs, no model or code changes), plus the confirm step's facts for one commit;
+//   team     the same review and merge by the team itself where the autonomy level lets it (./team.ts,
+//            `office-workers merge`), and a merge request for the Project Manager where it doesn't; the Leads
+//            already at work are told that rule once (./rule-news.ts).
 //
 // Recorded in <data>/local-merge/<project>.json and the audit log; the review gate counts the merge commits as
 // reviewed (review-gate/index.ts). Nothing here runs gh or touches GitHub.
@@ -21,7 +24,7 @@ import type { Ctx } from '../office/context.js';
 import { gitGraphsOf, pool, runGit, type Git } from '../gitgraph/index.js';
 import { localOnlyAt, offGitHubAt } from '../local-only.js';
 import { writeJsonAtomic } from '../flow/store.js';
-import { audit, byWhom } from '../audit/index.js';
+import { agent, audit, byWhom } from '../audit/index.js';
 import { rosterOf } from '../roster/adapter.js';
 import { AUTONOMY, needsApproval, type AutonomyLevel } from '../../shared/roster/autonomy.js';
 import type { LocalMergeBranch, LocalMergeConfirm, LocalMergeReview, LocalMergeView } from '../../shared/local-merge.js';
@@ -33,10 +36,13 @@ import type { MergeCheckView } from '../../shared/merge-check.js';
 import { forgetView, refsPrint, viewFor } from './view-cache.js';
 
 export { mergeLocal } from './merge.js';
+export { teamMerge } from './team.js';
 
 export interface LocalMergeBook {
   reviews: LocalMergeReview[];
   merges: { branch: string; sha: string; merge: string; into: string; by: string; at: number; newer?: number }[];
+  /** The members told the merge rule already (./rule-news.ts), as `<role>:<worker id>`. */
+  told?: string[];
 }
 
 const KEEP = 200;
@@ -50,7 +56,7 @@ export function bookOf(dataDir: string, floorId: string): LocalMergeBook {
   if (b) return b;
   try {
     const raw = JSON.parse(readFileSync(f, 'utf8')) as Partial<LocalMergeBook>;
-    b = { reviews: Array.isArray(raw.reviews) ? raw.reviews : [], merges: Array.isArray(raw.merges) ? raw.merges : [] };
+    b = { reviews: Array.isArray(raw.reviews) ? raw.reviews : [], merges: Array.isArray(raw.merges) ? raw.merges : [], ...(Array.isArray(raw.told) ? { told: raw.told } : {}) };
   } catch {
     b = { reviews: [], merges: [] };
   }
@@ -253,12 +259,18 @@ export async function commitOn(git: Git, dir: string, main: string, branch: stri
 
 export const BRANCH_OK = /^[\w./-]{1,200}$/;
 
-/** A person's review of the commit they saw. Refuses a commit not on the branch or on main already, and a reviewer who authored commits in it. */
+/** An agent's commits name it "<Name> (Mx Office <role>)" (workers/git-identity.ts): its name is the part before. */
+const AGENT_SUFFIX = /\s*\(Mx Office[^)]*\)\s*$/i;
+
+/**
+ * A person's review of the commit they saw, or a Lead's (`agent`: the team's merge, ./team.ts). Refuses a commit not on
+ * the branch or on main already, and a reviewer who authored commits in it (an agent by its name in its commits).
+ */
 export async function reviewLocal(
   ctx: Ctx,
   floor: Floor,
   r: { branch: string; sha: string; verdict: 'approve' | 'changes'; note?: string },
-  by: { name: string; id?: string },
+  by: { name: string; id?: string; agent?: boolean },
   deps: Partial<LocalMergeDeps> = {},
 ): Promise<{ ok: true; review: LocalMergeReview; branch?: LocalMergeBranch } | { ok: false; status: number; error: string }> {
   const git = deps.git ?? runGit;
@@ -269,14 +281,15 @@ export async function reviewLocal(
   const main = g.defaultBranch;
   const c = await commitOn(git, floor.dir, main, r.branch, r.sha);
   if ('error' in c) return { ok: false, ...c };
-  if (c.authors.some((a) => a.toLowerCase() === by.name.trim().toLowerCase())) return { ok: false, status: 409, error: `${by.name} authored commits on ${r.branch}, so that review wouldn't be independent` };
+  const authored = (a: string) => (by.agent ? a.replace(AGENT_SUFFIX, '') : a).trim().toLowerCase() === by.name.trim().toLowerCase();
+  if (c.authors.some(authored)) return { ok: false, status: 409, error: `${by.name} authored commits on ${r.branch}, so that review wouldn't be independent` };
   const review: LocalMergeReview = { branch: r.branch, sha: c.full, verdict: r.verdict, by: by.name, ...(by.id ? { byId: by.id } : {}), at: now(), ...(r.note ? { note: fixText(r.note).replace(/\s+/g, ' ').trim().slice(0, 500) } : {}) };
   const b = bookOf(ctx.cfg.dataDir, floor.id);
   b.reviews.push(review);
   saveBook(ctx.cfg.dataDir, floor.id, b);
   forgetView(floor.id);
   const later = c.full === c.head ? '' : ` (the head is @${c.head.slice(0, 7)}: newer commits aren't part of this review)`;
-  audit.record({ floor: floor.id, actor: byWhom(by.name, by.id), action: 'local-merge.review', target: { kind: 'branch', id: r.branch, label: r.branch }, summary: `${by.name} ${r.verdict === 'approve' ? 'approved' : 'asked for changes on'} ${r.branch} at ${c.full.slice(0, 7)}${later}`, details: { sha: c.full, head: c.head, verdict: r.verdict } });
+  audit.record({ floor: floor.id, actor: by.agent ? agent(by.name, by.id) : byWhom(by.name, by.id), action: 'local-merge.review', target: { kind: 'branch', id: r.branch, label: r.branch }, summary: `${by.name} ${r.verdict === 'approve' ? 'approved' : 'asked for changes on'} ${r.branch} at ${c.full.slice(0, 7)}${later}`, details: { sha: c.full, head: c.head, verdict: r.verdict } });
   // The row as it is now, for the panel to show at once (no second look, no lag).
   const w = g.branches.find((x) => x.name === r.branch)?.worker;
   const row = await rowOf(ctx, floor, r.branch, w ? { id: w.id, name: w.name } : {}, git, main).catch(() => undefined);
